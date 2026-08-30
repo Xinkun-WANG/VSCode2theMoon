@@ -1,0 +1,238 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: add OpenHarmony integrated terminal support
+
+Add first-class OpenHarmony settings for integrated and automation terminal
+profiles. Provide the common shells available through the HAP environment,
+keep `sh` and `bash` selectable, and use `zsh` as the default profile.
+
+Teach local profile detection and local/remote profile resolution to select
+the `openharmony` settings key for `OperatingSystem.Ohos`.
+
+This patch intentionally excludes AI agent-host and chat-tool terminal
+settings.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+---
+ src/vs/platform/terminal/common/terminal.ts             |  3 +
+ .../terminal/common/terminalPlatformConfiguration.ts    | 86 ++++++++++++++++-
+ src/vs/platform/terminal/node/terminalProfiles.ts       |  6 +-
+ .../terminal/browser/terminalProfileResolverService.ts  |  1 +
+ .../contrib/terminal/browser/terminalProfileService.ts  |  9 +-
+ 5 files changed, 95 insertions(+), 10 deletions(-)
+
+diff --git a/src/vs/platform/terminal/common/terminal.ts b/src/vs/platform/terminal/common/terminal.ts
+--- a/src/vs/platform/terminal/common/terminal.ts
++++ b/src/vs/platform/terminal/common/terminal.ts
+@@ -28,15 +28,18 @@ export const enum TerminalSettingPrefix {
+ export const enum TerminalSettingId {
+ 	SendKeybindingsToShell = 'terminal.integrated.sendKeybindingsToShell',
+ 	AutomationProfileLinux = 'terminal.integrated.automationProfile.linux',
++	AutomationProfileOpenHarmony = 'terminal.integrated.automationProfile.openharmony',
+ 	AutomationProfileMacOs = 'terminal.integrated.automationProfile.osx',
+ 	AutomationProfileWindows = 'terminal.integrated.automationProfile.windows',
+ 	AgentHostProfileLinux = 'terminal.integrated.agentHostProfile.linux',
+ 	AgentHostProfileMacOs = 'terminal.integrated.agentHostProfile.osx',
+ 	AgentHostProfileWindows = 'terminal.integrated.agentHostProfile.windows',
+ 	ProfilesWindows = 'terminal.integrated.profiles.windows',
+ 	ProfilesMacOs = 'terminal.integrated.profiles.osx',
+ 	ProfilesLinux = 'terminal.integrated.profiles.linux',
++	ProfilesOpenHarmony = 'terminal.integrated.profiles.openharmony',
+ 	DefaultProfileLinux = 'terminal.integrated.defaultProfile.linux',
++	DefaultProfileOpenHarmony = 'terminal.integrated.defaultProfile.openharmony',
+ 	DefaultProfileMacOs = 'terminal.integrated.defaultProfile.osx',
+ 	DefaultProfileWindows = 'terminal.integrated.defaultProfile.windows',
+ 	UseWslProfiles = 'terminal.integrated.useWslProfiles',
+diff --git a/src/vs/platform/terminal/common/terminalPlatformConfiguration.ts b/src/vs/platform/terminal/common/terminalPlatformConfiguration.ts
+--- a/src/vs/platform/terminal/common/terminalPlatformConfiguration.ts
++++ b/src/vs/platform/terminal/common/terminalPlatformConfiguration.ts
+@@ -93,15 +93,16 @@ const terminalAutomationProfileSchema: IJSONSchema = {
+ 	}
+ };
+ 
+-function createTerminalProfileMarkdownDescription(platform: Platform.Linux | Platform.Mac | Platform.Windows): string {
+-	const key = platform === Platform.Linux ? 'linux' : platform === Platform.Mac ? 'osx' : 'windows';
++function createTerminalProfileMarkdownDescription(platform: Platform.Linux | Platform.Mac | Platform.Windows | 'openharmony'): string {
++	const isOhos = platform === 'openharmony';
++	const key = isOhos ? 'openharmony' : platform === Platform.Linux ? 'linux' : platform === Platform.Mac ? 'osx' : 'windows';
+ 	return localize(
+ 		{
+ 			key: 'terminal.integrated.profile',
+ 			comment: ['{0} is the platform, {1} is a code block, {2} and {3} are a link start and end']
+ 		},
+ 		"A set of terminal profile customizations for {0} which allows adding, removing or changing how terminals are launched. Profiles are made up of a mandatory path, optional arguments and other presentation options.\n\nTo override an existing profile use its profile name as the key, for example:\n\n{1}\n\n{2}Read more about configuring profiles{3}.",
+-		PlatformToString(platform),
++		isOhos ? 'OpenHarmony' : PlatformToString(platform),
+ 		'```json\n"terminal.integrated.profile.' + key + '": {\n  "bash": null\n}\n```',
+ 		'[',
+ 		'](https://code.visualstudio.com/docs/terminal/profiles)'
+@@ -132,6 +133,24 @@ const terminalPlatformConfiguration: IConfigurationNode = {
+ 				}
+ 			]
+ 		},
++		[TerminalSettingId.AutomationProfileOpenHarmony]: {
++			restricted: true,
++			markdownDescription: localize('terminal.integrated.automationProfile.openharmony', "The terminal profile to use on OpenHarmony for automation-related terminal usage like tasks and debug."),
++			type: ['object', 'null'],
++			default: null,
++			'anyOf': [
++				{ type: 'null' },
++				terminalAutomationProfileSchema
++			],
++			defaultSnippets: [
++				{
++					body: {
++						path: '${1}',
++						icon: '${2}'
++					}
++				}
++			]
++		},
+ 		[TerminalSettingId.AutomationProfileMacOs]: {
+ 			restricted: true,
+ 			markdownDescription: localize('terminal.integrated.automationProfile.osx', "The terminal profile to use on macOS for automation-related terminal usage like tasks and debug."),
+@@ -387,6 +406,59 @@ const terminalPlatformConfiguration: IConfigurationNode = {
+ 				]
+ 			}
+ 		},
++		[TerminalSettingId.ProfilesOpenHarmony]: {
++			restricted: true,
++			markdownDescription: createTerminalProfileMarkdownDescription('openharmony'),
++			type: 'object',
++			default: {
++				'bash': {
++					path: 'bash',
++					icon: Codicon.terminalBash.id
++				},
++				'sh': {
++					path: 'sh'
++				},
++				'zsh': {
++					path: 'zsh'
++				},
++				'fish': {
++					path: 'fish'
++				},
++				'tmux': {
++					path: 'tmux',
++					icon: Codicon.terminalTmux.id
++				},
++				'pwsh': {
++					path: 'pwsh',
++					icon: Codicon.terminalPowershell.id
++				}
++			},
++			additionalProperties: {
++				'anyOf': [
++					{
++						type: 'object',
++						required: ['extensionIdentifier', 'id', 'title'],
++						properties: {
++							extensionIdentifier: {
++								description: localize('terminalProfile.openharmonyExtensionIdentifier', 'The extension that contributed this profile.'),
++								type: 'string'
++							},
++							id: {
++								description: localize('terminalProfile.openharmonyExtensionId', 'The id of the extension terminal'),
++								type: 'string'
++							},
++							title: {
++								description: localize('terminalProfile.openharmonyExtensionTitle', 'The name of the extension terminal'),
++								type: 'string'
++							},
++							...terminalProfileBaseProperties
++						}
++					},
++					{ type: 'null' },
++					terminalProfileSchema
++				]
++			}
++		},
+ 		[TerminalSettingId.UseWslProfiles]: {
+ 			description: localize('terminal.integrated.useWslProfiles', 'Controls whether or not WSL distros are shown in the terminal dropdown'),
+ 			type: 'boolean',
+@@ -459,6 +531,14 @@ export function registerTerminalDefaultProfileConfiguration(detectedProfiles?: {
+ 				enum: detectedProfiles?.os === OperatingSystem.Linux ? profileEnum?.values : undefined,
+ 				markdownEnumDescriptions: detectedProfiles?.os === OperatingSystem.Linux ? profileEnum?.markdownDescriptions : undefined
+ 			},
++			[TerminalSettingId.DefaultProfileOpenHarmony]: {
++				restricted: true,
++				markdownDescription: localize('terminal.integrated.defaultProfile.openharmony', "The default terminal profile on OpenHarmony."),
++				type: ['string', 'null'],
++				default: 'zsh',
++				enum: detectedProfiles?.os === OperatingSystem.Ohos ? profileEnum?.values : undefined,
++				markdownEnumDescriptions: detectedProfiles?.os === OperatingSystem.Ohos ? profileEnum?.markdownDescriptions : undefined
++			},
+ 			[TerminalSettingId.DefaultProfileMacOs]: {
+ 				restricted: true,
+ 				markdownDescription: localize('terminal.integrated.defaultProfile.osx', "The default terminal profile on macOS."),
+diff --git a/src/vs/platform/terminal/node/terminalProfiles.ts b/src/vs/platform/terminal/node/terminalProfiles.ts
+--- a/src/vs/platform/terminal/node/terminalProfiles.ts
++++ b/src/vs/platform/terminal/node/terminalProfiles.ts
+@@ -7,7 +7,7 @@ import * as fs from 'fs';
+ import * as cp from 'child_process';
+ import { Codicon } from '../../../base/common/codicons.js';
+ import { basename, delimiter, normalize, dirname, resolve } from '../../../base/common/path.js';
+-import { isLinux, isWindows } from '../../../base/common/platform.js';
++import { isLinux, isOhos, isWindows } from '../../../base/common/platform.js';
+ import { findExecutable } from '../../../base/node/processes.js';
+ import { hasKey, isObject, isString } from '../../../base/common/types.js';
+ import { URI } from '../../../base/common/uri.js';
+@@ -58,8 +58,8 @@ export function detectAvailableProfiles(
+ 		fsProvider,
+ 		logService,
+ 		includeDetectedProfiles,
+-		profiles && isObject(profiles) ? { ...profiles } : configurationService.getValue<{ [key: string]: IUnresolvedTerminalProfile }>(isLinux ? TerminalSettingId.ProfilesLinux : TerminalSettingId.ProfilesMacOs),
+-		isString(defaultProfile) ? defaultProfile : configurationService.getValue<string>(isLinux ? TerminalSettingId.DefaultProfileLinux : TerminalSettingId.DefaultProfileMacOs),
++		profiles && isObject(profiles) ? { ...profiles } : configurationService.getValue<{ [key: string]: IUnresolvedTerminalProfile }>(isOhos ? TerminalSettingId.ProfilesOpenHarmony : (isLinux ? TerminalSettingId.ProfilesLinux : TerminalSettingId.ProfilesMacOs)),
++		isString(defaultProfile) ? defaultProfile : configurationService.getValue<string>(isOhos ? TerminalSettingId.DefaultProfileOpenHarmony : (isLinux ? TerminalSettingId.DefaultProfileLinux : TerminalSettingId.DefaultProfileMacOs)),
+ 		testPwshSourcePaths,
+ 		variableResolver,
+ 		shellEnv
+diff --git a/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts b/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts
+--- a/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminalProfileResolverService.ts
+@@ -359,6 +359,7 @@ export abstract class BaseTerminalProfileResolverService extends Disposable impl
+ 	private _getOsKey(os: OperatingSystem): string {
+ 		switch (os) {
+ 			case OperatingSystem.Linux: return 'linux';
++			case OperatingSystem.Ohos: return 'openharmony';
+ 			case OperatingSystem.Macintosh: return 'osx';
+ 			case OperatingSystem.Windows: return 'windows';
+ 		}
+diff --git a/src/vs/workbench/contrib/terminal/browser/terminalProfileService.ts b/src/vs/workbench/contrib/terminal/browser/terminalProfileService.ts
+--- a/src/vs/workbench/contrib/terminal/browser/terminalProfileService.ts
++++ b/src/vs/workbench/contrib/terminal/browser/terminalProfileService.ts
+@@ -9,7 +9,7 @@ import { AutoOpenBarrier } from '../../../../base/common/async.js';
+ import { throttle } from '../../../../base/common/decorators.js';
+ import { Emitter, Event } from '../../../../base/common/event.js';
+ import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
+-import { isMacintosh, isWeb, isWindows, OperatingSystem, OS } from '../../../../base/common/platform.js';
++import { isWeb, OperatingSystem, OS } from '../../../../base/common/platform.js';
+ import { ConfigurationTarget, IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
+ import { IContextKey, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
+ import { ITerminalProfile, IExtensionTerminalProfile, TerminalSettingPrefix, TerminalSettingId, ITerminalProfileObject, IShellLaunchConfig, ITerminalExecutable } from '../../../../platform/terminal/common/terminal.js';
+@@ -136,6 +136,7 @@ export class TerminalProfileService extends Disposable implements ITerminalProfi
+ 	private _getOsKey(os: OperatingSystem): string {
+ 		switch (os) {
+ 			case OperatingSystem.Linux: return 'linux';
++			case OperatingSystem.Ohos: return 'openharmony';
+ 			case OperatingSystem.Macintosh: return 'osx';
+ 			case OperatingSystem.Windows: return 'windows';
+ 		}
+@@ -221,10 +222,10 @@ export class TerminalProfileService extends Disposable implements ITerminalProfi
+ 
+ 	async getPlatformKey(): Promise<string> {
+ 		const env = await this._remoteAgentService.getEnvironment();
+-		if (env) {
+-			return env.os === OperatingSystem.Windows ? 'windows' : (env.os === OperatingSystem.Macintosh ? 'osx' : 'linux');
++		if (env?.os) {
++			return this._getOsKey(env.os);
+ 		}
+-		return isWindows ? 'windows' : (isMacintosh ? 'osx' : 'linux');
++		return this._getOsKey(OS);
+ 	}
+ 
+ 	registerTerminalProfileProvider(extensionIdentifier: string, id: string, profileProvider: ITerminalProfileProvider): IDisposable {
+-- 
+2.50.1

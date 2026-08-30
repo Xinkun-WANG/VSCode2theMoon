@@ -1,0 +1,36 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "OHCodium Electron 运行时"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "OHCodium Electron 应用"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "button_ok",
+      "value": "确认"
+    },
+    {
+      "name": "button_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "StatusBarEntryAbility_desc",
+      "value": "OHCodium 状态栏"
+    },
+    {
+      "name": "StatusBarEntryAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "OpenNewWindow_label",
+      "value": "打开新窗口"
+    }
+  ]
+}

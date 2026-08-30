@@ -1,0 +1,9 @@
+.DS_Store
+**/.DS_Store
+
+# Local editor and temporary files.
+.vscode/
+*.log
+*.tmp
+
+# The HarmonyOS project keeps its detailed rules in ohos_hap/.gitignore.

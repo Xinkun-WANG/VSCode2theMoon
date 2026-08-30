@@ -1,0 +1,52 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: adapt user data paths for OpenHarmony
+
+Treat OpenHarmony like Linux when resolving the default user configuration
+directory. For the user state directory, allow the HAP launcher-provided
+`--user-data-dir` to serve as a writable fallback when XDG_STATE_HOME is not
+available inside the application sandbox.
+
+The platform comparisons intentionally use string casts because upstream
+Node.js type declarations do not include Electron's `openharmony` platform.
+---
+ src/vs/platform/environment/node/userDataPath.ts  | 3 ++-
+ src/vs/platform/environment/node/userStatePath.ts | 3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/vs/platform/environment/node/userDataPath.ts b/src/vs/platform/environment/node/userDataPath.ts
+index 98b4411b..8b164a6d 100644
+--- a/src/vs/platform/environment/node/userDataPath.ts
++++ b/src/vs/platform/environment/node/userDataPath.ts
+@@ -80,7 +80,7 @@ export function getDefaultUserDataPath(productName: string): string {
+ 	let appDataPath: string | undefined;
+ 
+ 	// 4. Otherwise check per platform
+-	switch (process.platform) {
++	switch (process.platform as string) {
+ 		case 'win32':
+ 			appDataPath = process.env['APPDATA'];
+ 			if (!appDataPath) {
+@@ -96,6 +96,7 @@ export function getDefaultUserDataPath(productName: string): string {
+ 			appDataPath = join(homedir(), 'Library', 'Application Support');
+ 			break;
+ 		case 'linux':
++		case 'openharmony':
+ 			appDataPath = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config');
+ 			break;
+ 		default:
+diff --git a/src/vs/platform/environment/node/userStatePath.ts b/src/vs/platform/environment/node/userStatePath.ts
+index 53f9e2f1..190f1eb1 100644
+--- a/src/vs/platform/environment/node/userStatePath.ts
++++ b/src/vs/platform/environment/node/userStatePath.ts
+@@ -36,7 +36,8 @@ function doGetUserStatePath(cliArgs: NativeParsedArgs, productName: string): str
+ 	}
+ 
+ 	// 4. Otherwise
+-	appStatePath = process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state');
++	appStatePath = process.env['XDG_STATE_HOME'] ||
++		((process.platform as string) === 'openharmony' ? cliArgs['user-data-dir'] : undefined) || join(homedir(), '.local', 'state');
+ 
+ 	return join(appStatePath, productName);
+ }
+-- 
+2.50.1

@@ -1,0 +1,99 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: add OpenHarmony keyboard support
+
+Complete the keyboard integration for `OperatingSystem.Ohos`:
+
+- register modifier labels so shortcut rendering has a platform entry;
+- use the Linux keyboard layout and mapper for keybinding export; and
+- store synchronized OpenHarmony keybindings in a dedicated field so they do
+  not overwrite Linux, macOS or Windows variants.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+---
+ src/vs/base/common/keybindingLabels.ts                  | 3 ++-
+ src/vs/platform/userDataSync/common/keybindingsSync.ts  | 6 ++++++
+ .../keybindingsExport.contribution.ts                   | 5 ++++-
+ 3 files changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/src/vs/base/common/keybindingLabels.ts b/src/vs/base/common/keybindingLabels.ts
+index 8f62b221..acfd19e3 100644
+--- a/src/vs/base/common/keybindingLabels.ts
++++ b/src/vs/base/common/keybindingLabels.ts
+@@ -23,11 +23,12 @@ export class ModifierLabelProvider {
+ 
+ 	public readonly modifierLabels: ModifierLabels[];
+ 
+-	constructor(mac: ModifierLabels, windows: ModifierLabels, linux: ModifierLabels = windows) {
++	constructor(mac: ModifierLabels, windows: ModifierLabels, linux: ModifierLabels = windows, ohos: ModifierLabels = windows) {
+ 		this.modifierLabels = [null!]; // index 0 will never me accessed.
+ 		this.modifierLabels[OperatingSystem.Macintosh] = mac;
+ 		this.modifierLabels[OperatingSystem.Windows] = windows;
+ 		this.modifierLabels[OperatingSystem.Linux] = linux;
++		this.modifierLabels[OperatingSystem.Ohos] = ohos;
+ 	}
+ 
+ 	public toLabel<T extends Modifiers>(OS: OperatingSystem, chords: readonly T[], keyLabelProvider: KeyLabelProvider<T>): string | null {
+diff --git a/src/vs/platform/userDataSync/common/keybindingsSync.ts b/src/vs/platform/userDataSync/common/keybindingsSync.ts
+index 08eedc3b..2041aa01 100644
+--- a/src/vs/platform/userDataSync/common/keybindingsSync.ts
++++ b/src/vs/platform/userDataSync/common/keybindingsSync.ts
+@@ -27,6 +27,7 @@ import { Change, IRemoteUserData, IUserDataSyncLocalStoreService, IUserDataSyncC
+ interface ISyncContent {
+ 	mac?: string;
+ 	linux?: string;
++	openharmony?: string;
+ 	windows?: string;
+ 	all?: string;
+ }
+@@ -50,6 +51,8 @@ export function getKeybindingsContentFromSyncContent(syncContent: string, platfo
+ 				return isUndefined(parsed.mac) ? null : parsed.mac;
+ 			case OperatingSystem.Linux:
+ 				return isUndefined(parsed.linux) ? null : parsed.linux;
++			case OperatingSystem.Ohos:
++				return isUndefined(parsed.openharmony) ? null : parsed.openharmony;
+ 			case OperatingSystem.Windows:
+ 				return isUndefined(parsed.windows) ? null : parsed.windows;
+ 		}
+@@ -325,6 +328,9 @@ export class KeybindingsSynchroniser extends AbstractJsonFileSynchroniser implem
+ 			case OperatingSystem.Linux:
+ 				parsed.linux = keybindingsContent;
+ 				break;
++			case OperatingSystem.Ohos:
++				parsed.openharmony = keybindingsContent;
++				break;
+ 			case OperatingSystem.Windows:
+ 				parsed.windows = keybindingsContent;
+ 				break;
+diff --git a/src/vs/workbench/contrib/keybindingsExport/electron-browser/keybindingsExport.contribution.ts b/src/vs/workbench/contrib/keybindingsExport/electron-browser/keybindingsExport.contribution.ts
+index e74b6bf4..019e05d5 100644
+--- a/src/vs/workbench/contrib/keybindingsExport/electron-browser/keybindingsExport.contribution.ts
++++ b/src/vs/workbench/contrib/keybindingsExport/electron-browser/keybindingsExport.contribution.ts
+@@ -155,7 +155,7 @@ export class KeybindingsExportContribution extends Disposable implements IWorkbe
+ 		if (os === OperatingSystem.Macintosh && mac) {
+ 			return mac;
+ 		}
+-		if (os === OperatingSystem.Linux && linux) {
++		if ((os === OperatingSystem.Linux || os === OperatingSystem.Ohos) && linux) {
+ 			return linux;
+ 		}
+ 		return key;
+@@ -166,6 +166,7 @@ export class KeybindingsExportContribution extends Disposable implements IWorkbe
+ 			[OperatingSystem.Windows]: EN_US_WIN_LAYOUT,
+ 			[OperatingSystem.Macintosh]: EN_US_DARWIN_LAYOUT,
+ 			[OperatingSystem.Linux]: EN_US_LINUX_LAYOUT,
++			[OperatingSystem.Ohos]: EN_US_LINUX_LAYOUT,
+ 		};
+ 		const layout = layoutMap[os];
+ 		const keymapInfo = new KeymapInfo(layout.layout, layout.secondaryLayouts, layout.mapping);
+@@ -176,6 +177,8 @@ export class KeybindingsExportContribution extends Disposable implements IWorkbe
+ 				return new MacLinuxKeyboardMapper(true, <IMacLinuxKeyboardMapping>keymapInfo.mapping, false, OperatingSystem.Macintosh);
+ 			case OperatingSystem.Linux:
+ 				return new MacLinuxKeyboardMapper(true, <IMacLinuxKeyboardMapping>keymapInfo.mapping, false, OperatingSystem.Linux);
++			case OperatingSystem.Ohos:
++				return new MacLinuxKeyboardMapper(true, <IMacLinuxKeyboardMapping>keymapInfo.mapping, false, OperatingSystem.Ohos);
+ 		}
+ 	}
+ 
+-- 
+2.50.1

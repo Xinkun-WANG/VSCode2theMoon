@@ -1,0 +1,15 @@
+{
+  "app": {
+    "bundleName": "com.openharmony.vscodium",
+    "vendor": "OHCodium",
+    "versionCode": 1000000,
+    "versionName": "1.0.0",
+    "icon": "$media:ohcodium_layered_icon",
+    "label": "$string:app_name",
+    "configuration": "$profile:configuration",
+    "multiAppMode": {
+      "multiAppModeType": "multiInstance",
+      "maxCount": 2
+    }
+  }
+}

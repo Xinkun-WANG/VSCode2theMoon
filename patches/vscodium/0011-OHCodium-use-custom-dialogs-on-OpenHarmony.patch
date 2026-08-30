@@ -1,0 +1,37 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: use custom dialogs on OpenHarmony
+
+Always use the workbench-rendered dialog implementation on OpenHarmony. This
+avoids Electron-native message boxes that do not integrate correctly with the
+current HarmonyOS port while preserving the configured dialog behavior on
+Windows, macOS and Linux.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+---
+ .../electron-browser/parts/dialogs/dialog.contribution.ts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/vs/workbench/electron-browser/parts/dialogs/dialog.contribution.ts b/src/vs/workbench/electron-browser/parts/dialogs/dialog.contribution.ts
+index e21db812..0c4c09d6 100644
+--- a/src/vs/workbench/electron-browser/parts/dialogs/dialog.contribution.ts
++++ b/src/vs/workbench/electron-browser/parts/dialogs/dialog.contribution.ts
+@@ -19,6 +19,7 @@ import { IInstantiationService } from '../../../../platform/instantiation/common
+ import { Lazy } from '../../../../base/common/lazy.js';
+ import { createNativeAboutDialogDetails } from '../../../../platform/dialogs/electron-browser/dialog.js';
+ import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
++import { isOhos } from '../../../../base/common/platform.js';
+ 
+ export class DialogHandlerContribution extends Disposable implements IWorkbenchContribution {
+ 
+@@ -105,7 +106,7 @@ export class DialogHandlerContribution extends Disposable implements IWorkbenchC
+ 	}
+ 
+ 	private get useCustomDialog(): boolean {
+-		return this.configurationService.getValue('window.dialogStyle') === 'custom' ||
++		return isOhos || this.configurationService.getValue('window.dialogStyle') === 'custom' ||
+ 			// Use the custom dialog while driven so that the driver can interact with it
+ 			!!this.environmentService.enableSmokeTestDriver;
+ 	}
+-- 
+2.50.1

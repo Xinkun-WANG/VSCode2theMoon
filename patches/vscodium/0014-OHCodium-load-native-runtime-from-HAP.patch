@@ -1,0 +1,248 @@
+From 57b4d80f95087af6941b8fa01f62fab98217a070 Mon Sep 17 00:00:00 2001
+From: OHCodium Developers <ohcodium@localhost>
+Date: Mon, 10 Aug 2026 22:38:13 +0800
+Subject: [PATCH] OHCodium: load native runtime from HAP
+
+Route OpenHarmony native addon loaders to the ARM64 libraries installed with the HAP while preserving the original loaders on other platforms.
+
+Prepend /data/app/bin to the inherited process PATH so HNP-linked executables such as unzip remain available to extension hosts and child processes. Resolve @vscode/ripgrep directly to the rg HNP executable.
+
+Apply this patch after dependency installation has created node_modules. It depends on 0001-OHCodium-add-OpenHarmony-platform-identification.patch.
+---
+ node_modules/@parcel/watcher/index.js               | 8 ++++++--
+ node_modules/@vscode/deviceid/dist/storage.js       | 4 ++--
+ node_modules/@vscode/native-watchdog/index.js       | 4 +++-
+ node_modules/@vscode/ripgrep/lib/index.js           | 4 +++-
+ node_modules/@vscode/spdlog/index.js                | 4 +++-
+ node_modules/@vscode/sqlite3/lib/sqlite3-binding.js | 4 +++-
+ node_modules/@vscodium/native-keymap/index.js       | 8 ++++++--
+ node_modules/@vscodium/policy-watcher/index.js      | 4 +++-
+ node_modules/kerberos/lib/kerberos.js               | 4 +++-
+ node_modules/native-is-elevated/index.js            | 2 +-
+ node_modules/node-pty/lib/utils.js                  | 6 +++++-
+ node_modules/windows-foreground-love/index.js       | 2 +-
+ src/main.ts                                         | 9 +++++++++
+ 13 files changed, 48 insertions(+), 15 deletions(-)
+
+diff --git a/node_modules/@parcel/watcher/index.js b/node_modules/@parcel/watcher/index.js
+index 31aba4f..f29319d 100644
+--- a/node_modules/@parcel/watcher/index.js
++++ b/node_modules/@parcel/watcher/index.js
+@@ -17,11 +17,15 @@ try {
+ } catch (err) {
+   handleError(err);
+   try {
+-    binding = require('./build/Release/watcher.node');
++    binding = process.platform === 'openharmony'
++      ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@parcel/watcher/build/Release/watcher.node')
++      : require('./build/Release/watcher.node');
+   } catch (err) {
+     handleError(err);
+     try {
+-      binding = require('./build/Debug/watcher.node');
++      binding = process.platform === 'openharmony'
++        ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@parcel/watcher/build/Debug/watcher.node')
++        : require('./build/Debug/watcher.node');
+     } catch (err) {
+       handleError(err);
+       throw new Error(`No prebuild or local build of @parcel/watcher found. Tried ${name}. Please ensure it is installed (don't use --no-optional when installing with npm). Otherwise it is possible we don't support your platform yet. If this is the case, please report an issue to https://github.com/parcel-bundler/watcher.`);
+diff --git a/node_modules/@vscode/deviceid/dist/storage.js b/node_modules/@vscode/deviceid/dist/storage.js
+index 8ca494e..7a79fec 100644
+--- a/node_modules/@vscode/deviceid/dist/storage.js
++++ b/node_modules/@vscode/deviceid/dist/storage.js
+@@ -31,7 +31,7 @@ exports.setDeviceId = exports.getDeviceId = void 0;
+ const path = __importStar(require("path"));
+ const fs = __importStar(require("fs-extra"));
+ const windowRegistry = process.platform === "win32"
+-    ? require("../build/Release/windows.node")
++    ? require("/data/storage/el1/bundle/libs/arm64/node_modules/@vscode/deviceid/build/Release/windows.node")
+     : null;
+ const deviceIdFileName = "deviceid";
+ function getDirectory() {
+@@ -87,4 +87,4 @@ async function setDeviceId(deviceId) {
+     }
+ }
+ exports.setDeviceId = setDeviceId;
+-//# sourceMappingURL=storage.js.map
+\ No newline at end of file
++//# sourceMappingURL=storage.js.map
+diff --git a/node_modules/@vscode/native-watchdog/index.js b/node_modules/@vscode/native-watchdog/index.js
+index 25000ae..3e5d0a1 100644
+--- a/node_modules/@vscode/native-watchdog/index.js
++++ b/node_modules/@vscode/native-watchdog/index.js
+@@ -3,7 +3,9 @@
+  *  Licensed under the MIT License. See LICENSE in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-var watchdog = require('./build/Release/watchdog');
++var watchdog = process.platform === 'openharmony'
++    ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscode/native-watchdog/build/Release/watchdog.node')
++    : require('./build/Release/watchdog');
+ 
+ var hasStarted = false;
+ 
+diff --git a/node_modules/@vscode/ripgrep/lib/index.js b/node_modules/@vscode/ripgrep/lib/index.js
+index f89c1cc..1da450a 100644
+--- a/node_modules/@vscode/ripgrep/lib/index.js
++++ b/node_modules/@vscode/ripgrep/lib/index.js
+@@ -2,4 +2,6 @@
+ 
+ const path = require('path');
+ 
+-module.exports.rgPath = path.join(__dirname, `../bin/rg${process.platform === 'win32' ? '.exe' : ''}`);
+\ No newline at end of file
++module.exports.rgPath = process.platform === 'openharmony'
++	? path.join('/data/app/bin/rg')
++	: path.join(__dirname, `../bin/rg${process.platform === 'win32' ? '.exe' : ''}`);
+diff --git a/node_modules/@vscode/spdlog/index.js b/node_modules/@vscode/spdlog/index.js
+index 0828092..8415394 100644
+--- a/node_modules/@vscode/spdlog/index.js
++++ b/node_modules/@vscode/spdlog/index.js
+@@ -1,6 +1,8 @@
+ const path = require('path');
+ const mkdirp = require('mkdirp');
+-const spdlog = require('bindings')('spdlog');
++const spdlog = process.platform === 'openharmony'
++	? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscode/spdlog/build/Release/spdlog.node')
++	: require('bindings')('spdlog');
+ 
+ exports.version = spdlog.version;
+ exports.setLevel = spdlog.setLevel;
+diff --git a/node_modules/@vscode/sqlite3/lib/sqlite3-binding.js b/node_modules/@vscode/sqlite3/lib/sqlite3-binding.js
+index a66420b..8819d0b 100644
+--- a/node_modules/@vscode/sqlite3/lib/sqlite3-binding.js
++++ b/node_modules/@vscode/sqlite3/lib/sqlite3-binding.js
+@@ -1,5 +1,7 @@
+ /*const binary = require('@mapbox/node-pre-gyp');
+ const path = require('path');
+ const binding_path = binary.find(path.resolve(path.join(__dirname,'../package.json')));*/
+-const binding = require('../build/Release/vscode-sqlite3.node');
++const binding = process.platform === 'openharmony'
++    ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscode/sqlite3/build/Release/vscode-sqlite3.node')
++    : require('../build/Release/vscode-sqlite3.node');
+ module.exports = exports = binding;
+diff --git a/node_modules/@vscodium/native-keymap/index.js b/node_modules/@vscodium/native-keymap/index.js
+index 9569f4b..aafb4e0 100644
+--- a/node_modules/@vscodium/native-keymap/index.js
++++ b/node_modules/@vscodium/native-keymap/index.js
+@@ -13,10 +13,14 @@ NativeBinding.prototype._init = function() {
+   }
+   this._tried = true;
+   try {
+-    this._keymapping = require('./build/Release/keymapping');
++    this._keymapping = process.platform === 'openharmony'
++      ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscodium/native-keymap/build/Release/keymapping.node')
++      : require('./build/Release/keymapping');
+   } catch (err) {
+     // fallback to the debug build
+-    this._keymapping = require('./build/Debug/keymapping');
++    this._keymapping = process.platform === 'openharmony'
++      ? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscodium/native-keymap/build/Debug/keymapping.node')
++      : require('./build/Debug/keymapping');
+   }
+ };
+ NativeBinding.prototype.getKeyMap = function() {
+diff --git a/node_modules/@vscodium/policy-watcher/index.js b/node_modules/@vscodium/policy-watcher/index.js
+index 74b9d9c..eda8232 100644
+--- a/node_modules/@vscodium/policy-watcher/index.js
++++ b/node_modules/@vscodium/policy-watcher/index.js
+@@ -3,4 +3,6 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
+-exports.createWatcher = require('bindings')('vscodium-policy-watcher');
++exports.createWatcher = process.platform === 'openharmony'
++	? require('/data/storage/el1/bundle/libs/arm64/node_modules/@vscodium/policy-watcher/build/Release/vscodium-policy-watcher.node')
++	: require('bindings')('vscodium-policy-watcher');
+diff --git a/node_modules/kerberos/lib/kerberos.js b/node_modules/kerberos/lib/kerberos.js
+index 09f8425..b8d21d9 100644
+--- a/node_modules/kerberos/lib/kerberos.js
++++ b/node_modules/kerberos/lib/kerberos.js
+@@ -1,6 +1,8 @@
+ 'use strict';
+ 
+-const kerberos = require('bindings')('kerberos');
++const kerberos = process.platform === 'openharmony'
++  ? require('/data/storage/el1/bundle/libs/arm64/node_modules/kerberos/build/Release/kerberos.node')
++  : require('bindings')('kerberos');
+ const KerberosClient = kerberos.KerberosClient;
+ const KerberosServer = kerberos.KerberosServer;
+ const defineOperation = require('./util').defineOperation;
+diff --git a/node_modules/native-is-elevated/index.js b/node_modules/native-is-elevated/index.js
+index 9d5cda8..c6b36f2 100644
+--- a/node_modules/native-is-elevated/index.js
++++ b/node_modules/native-is-elevated/index.js
+@@ -22,7 +22,7 @@ function isElevatedWindows() {
+     // Prevent multiple failed require attempts
+     tried = true;
+     try {
+-      lib = require('./build/Release/iselevated');
++      lib = require('/data/storage/el1/bundle/libs/arm64/node_modules/native-is-elevated/build/Release/iselevated.node');
+     } catch (err) {
+       console.error(err);
+     }
+diff --git a/node_modules/node-pty/lib/utils.js b/node_modules/node-pty/lib/utils.js
+index 533926e..4aa7f81 100644
+--- a/node_modules/node-pty/lib/utils.js
++++ b/node_modules/node-pty/lib/utils.js
+@@ -15,6 +15,10 @@ function assign(target) {
+     return target;
+ }
+ function loadNativeModule(name) {
++    if (process.platform === 'openharmony') {
++        var dir = '/data/storage/el1/bundle/libs/arm64/node_modules/node-pty/build/Release';
++        return { dir: dir, module: require(dir + "/" + name + ".node") };
++    }
+     // Check build, debug, and then prebuilds.
+     var dirs = ['build/Release', 'build/Debug', "prebuilds/".concat(process.platform, "-").concat(process.arch)];
+     // Check relative to the parent dir for unbundled and then the current dir for bundled
+@@ -35,4 +39,4 @@ function loadNativeModule(name) {
+     }
+     throw new Error("Failed to load native module: ".concat(name, ".node, checked: ").concat(dirs.join(', '), ": ").concat(lastError));
+ }
+-//# sourceMappingURL=utils.js.map
+\ No newline at end of file
++//# sourceMappingURL=utils.js.map
+diff --git a/node_modules/windows-foreground-love/index.js b/node_modules/windows-foreground-love/index.js
+index 24ef2dc..8bdd076 100644
+--- a/node_modules/windows-foreground-love/index.js
++++ b/node_modules/windows-foreground-love/index.js
+@@ -9,7 +9,7 @@ exports.allowSetForegroundWindow = function (pid) {
+   if (!tried) {
+     tried = true;
+     try {
+-      foregroundLove = require('./build/Release/foreground_love');
++      foregroundLove = require('/data/storage/el1/bundle/libs/arm64/node_modules/windows-foreground-love/build/Release/foreground_love.node');
+     } catch (err) {
+       console.error(err);
+     }
+diff --git a/src/main.ts b/src/main.ts
+index 497eb26..6f3279e 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -14,6 +14,7 @@ import { app, protocol, crashReporter, Menu, contentTracing } from 'electron';
+ import minimist from 'minimist';
+ import { product } from './bootstrap-meta.js';
+ import { parse } from './vs/base/common/jsonc.js';
++import { isOhos } from './vs/base/common/platform.js';
+ import { getUserDataPath } from './vs/platform/environment/node/userDataPath.js';
+ import * as perf from './vs/base/common/performance.js';
+ import { resolveNLSConfiguration } from './vs/base/node/nls.js';
+@@ -23,6 +24,14 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
+ 
+ const require = createRequire(import.meta.url);
+ 
++if (isOhos) {
++	const hnpBinPath = '/data/app/bin';
++	const pathEntries = (process.env['PATH'] ?? '').split(path.delimiter).filter(Boolean);
++	if (!pathEntries.includes(hnpBinPath)) {
++		process.env['PATH'] = [hnpBinPath, ...pathEntries].join(path.delimiter);
++	}
++}
++
+ perf.mark('code/didStartMain');
+ 
+ perf.mark('code/willLoadMainBundle', {
+-- 
+2.50.1 (Apple Git-155)
+

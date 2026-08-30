@@ -1,0 +1,40 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: use Linux update service on OpenHarmony
+
+Select the existing Linux update service when Electron reports the
+`openharmony` platform. This only supplies a valid update-service
+implementation to the desktop main process; it does not add HAP installation
+or application-market update behavior.
+
+Cast `process.platform` to string because upstream Node.js type declarations
+do not include Electron's OpenHarmony platform value.
+---
+ src/vs/code/electron-main/app.ts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index 152b53f7..9a6a3dca 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -1026,7 +1026,7 @@ export class CodeApplication extends Disposable {
+ 		const services = new ServiceCollection();
+ 
+ 		// Update
+-		switch (process.platform) {
++		switch (process.platform as string) {
+ 			case 'win32':
+ 				services.set(IUpdateService, new SyncDescriptor(Win32UpdateService));
+ 				break;
+@@ -1039,6 +1039,10 @@ export class CodeApplication extends Disposable {
+ 				}
+ 				break;
+ 
++			case 'openharmony':
++				services.set(IUpdateService, new SyncDescriptor(LinuxUpdateService));
++				break;
++
+ 			case 'darwin':
+ 				services.set(IUpdateService, new SyncDescriptor(DarwinUpdateService));
+ 				break;
+-- 
+2.50.1

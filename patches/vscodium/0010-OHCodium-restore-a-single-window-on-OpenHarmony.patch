@@ -1,0 +1,49 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: restore a single window on OpenHarmony
+
+Avoid restoring every untitled workspace and backed-up empty window during
+OpenHarmony startup. Force the effective restore mode to `one`, matching the
+single-window behavior of the current HarmonyOS Electron shell.
+
+This patch affects startup restoration only. It does not include Agents Window
+reuse, remote authority propagation or agent-specific profile handling.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+---
+ .../windows/electron-main/windowsMainService.ts | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/src/vs/platform/windows/electron-main/windowsMainService.ts b/src/vs/platform/windows/electron-main/windowsMainService.ts
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -17,7 +17,7 @@ import { Disposable, DisposableStore, IDisposable } from '../../../base/common/l
+ import { Schemas } from '../../../base/common/network.js';
+ import { basename, join, normalize, posix } from '../../../base/common/path.js';
+ import { getMarks, mark } from '../../../base/common/performance.js';
+-import { IProcessEnvironment, isMacintosh, isWindows, OS } from '../../../base/common/platform.js';
++import { IProcessEnvironment, isMacintosh, isOhos, isWindows, OS } from '../../../base/common/platform.js';
+ import { cwd } from '../../../base/common/process.js';
+ import { extUriBiasedIgnorePathCase, isEqual, isEqualAuthority, normalizePath, originalFSPath, removeTrailingPathSeparator } from '../../../base/common/resources.js';
+ import { assertReturnsDefined } from '../../../base/common/types.js';
+@@ -404,6 +404,6 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 
+ 		// These are windows to restore because of hot-exit or from previous session (only performed once on startup!)
+-		if (openConfig.initialStartup) {
++		if (openConfig.initialStartup && !isOhos) {
+ 
+ 			// Untitled workspaces are always restored
+ 			untitledWorkspacesToRestore.push(...this.workspacesManagementMainService.getUntitledWorkspaces());
+@@ -1061,7 +1061,9 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+ 
+ 	private getRestoreWindowsSetting(): RestoreWindowsSetting {
+ 		let restoreWindows: RestoreWindowsSetting;
+-		if (this.lifecycleMainService.wasRestarted) {
++		if (isOhos) {
++			restoreWindows = 'one';
++		} else if (this.lifecycleMainService.wasRestarted) {
+ 			restoreWindows = 'all'; // always reopen all windows when an update was applied
+ 		} else {
+ 			const windowConfig = this.configurationService.getValue<IWindowSettings | undefined>('window');
+-- 
+2.50.1

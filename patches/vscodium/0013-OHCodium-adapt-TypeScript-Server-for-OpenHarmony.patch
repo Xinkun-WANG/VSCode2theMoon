@@ -1,0 +1,30 @@
+From 68c336beb36390a93b34b2d698d5b9c0f8bc6cce Mon Sep 17 00:00:00 2001
+From: OHCodium Developers <ohcodium@localhost>
+Date: Mon, 10 Aug 2026 22:20:29 +0800
+Subject: [PATCH] OHCodium: adapt TypeScript Server for OpenHarmony
+
+Treat ohos and openharmony as Unix-like platforms when TypeScript Server
+selects its global typings cache. Without this branch TypeScript 6.0.3
+terminates through Debug.fail on OpenHarmony.
+
+Apply this patch after the VSCodium dependency installation has created
+node_modules/typescript.
+---
+ node_modules/typescript/lib/_tsserver.js | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/node_modules/typescript/lib/_tsserver.js b/node_modules/typescript/lib/_tsserver.js
+index 084ef6b..0844e54 100644
+--- a/node_modules/typescript/lib/_tsserver.js
++++ b/node_modules/typescript/lib/_tsserver.js
+@@ -553,6 +553,8 @@ function startNodeSession(options, logger, cancellationToken) {
+       case "netbsd":
+       case "darwin":
+       case "linux":
++      case "ohos":
++      case "openharmony":
+       case "android": {
+         const cacheLocation = getNonWindowsCacheLocation(process.platform === "darwin");
+         return (0, typescript_exports.combinePaths)((0, typescript_exports.combinePaths)(cacheLocation, "typescript"), typescript_exports.versionMajorMinor);
+-- 
+2.50.1 (Apple Git-155)

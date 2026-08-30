@@ -1,0 +1,89 @@
+From: OHCodium Developers <ohcodium@localhost>
+Subject: [PATCH] OHCodium: use native OpenHarmony window controls
+
+Disable Electron's window-controls overlay and suppress the workbench-drawn
+Windows/Linux controls on OpenHarmony, where the HAP shell provides native
+minimize, maximize and close buttons.
+
+Drive Electron's native theme source from the currently stored workbench base
+theme on OpenHarmony. This lets the HAP-native controls follow the editor
+theme instead of the operating system color mode.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+---
+ .../theme/electron-main/themeMainServiceImpl.ts     | 7 ++++++-
+ src/vs/platform/window/common/window.ts             | 4 ++--
+ .../electron-browser/parts/titlebar/titlebarPart.ts  | 3 ++-
+ 3 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
+index 9e9258c0..b6289d01 100644
+--- a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
++++ b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
+@@ -6,7 +6,7 @@
+ import electron from 'electron';
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+-import { isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { isLinux, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
+ import { IConfigurationService } from '../../configuration/common/configuration.js';
+ import { IStateService } from '../../state/node/state.js';
+ import { IPartsSplash } from '../common/themeService.js';
+@@ -113,6 +113,11 @@ export class ThemeMainService extends Disposable implements IThemeMainService {
+ 	}
+ 
+ 	private updateSystemColorTheme(): void {
++		if (isOhos) {
++			const applicationTheme = this.getStoredBaseTheme();
++			electron.nativeTheme.themeSource = applicationTheme === ThemeTypeSelector.VS || applicationTheme === ThemeTypeSelector.HC_LIGHT ? 'light' : 'dark';
++			return;
++		}
+ 		if (isLinux || this.isAutoDetectColorScheme()) {
+ 			electron.nativeTheme.themeSource = 'system'; // only with `system` we can detect the system color scheme
+ 		} else {
+diff --git a/src/vs/platform/window/common/window.ts b/src/vs/platform/window/common/window.ts
+index 29c28d21..7f9c9db5 100644
+--- a/src/vs/platform/window/common/window.ts
++++ b/src/vs/platform/window/common/window.ts
+@@ -6,7 +6,7 @@
+ import { VSBuffer } from '../../../base/common/buffer.js';
+ import { IStringDictionary } from '../../../base/common/collections.js';
+ import { PerformanceMark } from '../../../base/common/performance.js';
+-import { isMacintosh, isNative, isWeb } from '../../../base/common/platform.js';
++import { isMacintosh, isNative, isOhos, isWeb } from '../../../base/common/platform.js';
+ import { URI, UriComponents, UriDto } from '../../../base/common/uri.js';
+ import { ISandboxConfiguration } from '../../../base/parts/sandbox/common/sandboxTypes.js';
+ import { IConfigurationService } from '../../configuration/common/configuration.js';
+@@ -296,7 +296,7 @@ export function getWindowControlsStyle(configurationService: IConfigurationServi
+ export const DEFAULT_CUSTOM_TITLEBAR_HEIGHT = 35; // includes space for command center
+ 
+ export function useWindowControlsOverlay(configurationService: IConfigurationService): boolean {
+-	if (isWeb) {
++	if (isWeb || isOhos) {
+ 		return false; // only supported on desktop instances
+ 	}
+ 
+diff --git a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
+index 9fd23700..7aff1210 100644
+--- a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
+@@ -11,7 +11,7 @@ import { IConfigurationService, IConfigurationChangeEvent } from '../../../../pl
+ import { IStorageService } from '../../../../platform/storage/common/storage.js';
+ import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
+ import { IHostService } from '../../../services/host/browser/host.js';
+-import { isMacintosh, isWindows, isLinux, isTahoeOrNewer } from '../../../../base/common/platform.js';
++import { isMacintosh, isWindows, isLinux, isOhos, isTahoeOrNewer } from '../../../../base/common/platform.js';
+ import { IMenuService, MenuId } from '../../../../platform/actions/common/actions.js';
+ import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
+ import { BrowserTitlebarPart, BrowserTitleService, IAuxiliaryTitlebarPart } from '../../../browser/parts/titlebar/titlebarPart.js';
+@@ -176,6 +176,7 @@ export class NativeTitlebarPart extends BrowserTitlebarPart {
+ 
+ 		// Custom Window Controls (Native Windows/Linux)
+ 		if (
++			!isOhos &&								// OpenHarmony provides native window controls
+ 			!hasNativeTitlebar(this.configurationService) &&		// not for native title bars
+ 			!useWindowControlsOverlay(this.configurationService) &&	// not when controls are natively drawn
+ 			this.windowControlsContainer
+-- 
+2.50.1

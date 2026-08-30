@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "OHCodium Electron runtime"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "OHCodium Electron application"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "BrowserAbility_desc",
+      "value": "OHCodium browser process"
+    },
+    {
+      "name": "BrowserAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "button_ok",
+      "value": "ok"
+    },
+    {
+      "name": "button_cancel",
+      "value": "cancel"
+    },
+    {
+      "name": "StatusBarEntryAbility_desc",
+      "value": "OHCodium status bar"
+    },
+    {
+      "name": "StatusBarEntryAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "StatelessAbility_desc",
+      "value": "OHCodium stateless browser process"
+    },
+    {
+      "name": "StatelessAbility_label",
+      "value": "OHCodium"
+    },
+    {
+      "name": "OpenNewWindow_label",
+      "value": "Open New Window"
+    }
+  ]
+}

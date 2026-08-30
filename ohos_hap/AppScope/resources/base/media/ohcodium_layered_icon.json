@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:ohcodium_icon_background",
+    "foreground": "$media:ohcodium_icon_foreground"
+  }
+}
