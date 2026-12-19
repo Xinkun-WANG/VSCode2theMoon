@@ -1,6 +1,6 @@
 # VSCode2theMoon for OpenHarmony / HarmonyOS PC
 
-**VSCode2theMoon**（包名 `com.xinkun.vscode2themoon`）是基于 OHCodium 与 VSCodium 的 HarmonyOS / OpenHarmony PC 代码编辑器移植。本仓库采用“HAP 外壳 + 原子补丁 + 辅助脚本 + 内置扩展源”的方式组织：克隆仓库并拉取 Git LFS 运行时资源后，任何人都可以按本文步骤在一台 x86_64 Linux 主机上完整复现编译与 HAP 打包。
+**VSCode2theMoon**（包名 `com.xinkun.vscode2themoon`）是基于 **MKCode / OHCodium** 与 **VSCodium** 的 HarmonyOS / OpenHarmony PC 代码编辑器移植。本仓库采用“HAP 外壳 + 原子补丁 + 辅助脚本 + 内置扩展源”的方式组织：克隆仓库并拉取 Git LFS 运行时资源后，任何人都可以按本文步骤在一台 x86_64 Linux 主机上完整复现编译与 HAP 打包。
 
 > 当前开发基线为 VSCodium `1.121.03429`（Code OSS `1.121.0`），对应发行版本 `1.121.0-h1.0.009`（`versionCode: 1000010`）。补丁按该版本制作，不保证可直接用于其他版本。
 
@@ -337,7 +337,7 @@ VSCode2theMoon 建立在众多优秀开源项目与社区贡献者的工作之�
 
 | 上游项目 / 组件 | 贡献与用途 | 许可证 |
 | --- | --- | --- |
-| **OHCodium**（作者：`MikannQAQ`，本仓库初始提交 `6a52cc1`） | 提供最初的 OpenHarmony / HarmonyOS VSCodium 移植框架、HAP 工程模板及 `0001`–`0015` 基础平台补丁 | 遵循其初始仓库与各组件原始开源许可 |
+| **MKCode / OHCodium**（作者：`MikannQAQ` / [HanversionOvO](https://github.com/HanversionOvO)，本仓库初始提交 `6a52cc1`） | 特别致谢 MKCode 作者开源的 OHCodium 项目，提供最初的 OpenHarmony / HarmonyOS VSCodium 移植框架、HAP 工程模板、Electron/HNP 适配思路及 `0001`–`0015` 基础平台补丁（本分支仅基于其公开社区版，不包含 MKCode 闭源/专有组件） | 遵循其初始仓库与各组件原始开源许可 |
 | **OpenHarmony Electron & Web Engine**（Huawei Device Co., Ltd.） | 提供 `ohos_hap/` 中的 ArkTS 窗口壳、C++ 桥接与 OpenHarmony ARM64 Electron 运行时适配 | BSD-3-Clause / Apache-2.0（以各源码文件头及模块声明为准） |
 | **[VSCodium](https://github.com/VSCodium/vscodium)**（`1.121.03429`） | 提供无遥测的社区构建配置、发行基线与 Open VSX 扩展生态配置 | MIT License |
 | **[Microsoft Code - OSS / Visual Studio Code](https://github.com/microsoft/vscode)**（`1.121.0`） | 提供上游编辑器核心源代码 | MIT License |
@@ -350,6 +350,6 @@ VSCode2theMoon 建立在众多优秀开源项目与社区贡献者的工作之�
 
 ### 商标与免责声明（Trademark & Non-Affiliation Disclaimer）
 
-- **独立社区项目**：VSCode2theMoon 为个人/社区维护的开源移植版本，与 Microsoft Corporation、华为技术有限公司 / 华为终端有限公司（Huawei）、OpenAI、GitHub、VSCodium 或 OHCodium 原作者均无官方隶属、赞助或背书关系。
-- **商标归属**：本仓库与发布说明中提及的 “Visual Studio Code”、“VS Code”、“HarmonyOS”、“OpenHarmony”、“GitHub”、“OpenAI / Codex” 等名称与商标均归其各自合法权利人所有，仅用于说明兼容性与上游来源。
+- **独立社区项目**：VSCode2theMoon 为个人/社区维护的开源衍生版本，使用独立应用名称与包名（`com.xinkun.vscode2themoon`），与 **MKCode / OHCodium 原作者（MikannQAQ / HanversionOvO）**、Microsoft Corporation、华为技术有限公司 / 华为终端有限公司（Huawei）、OpenAI、GitHub 或 VSCodium 均无官方隶属、赞助或背书关系。
+- **商标归属**：本仓库与发布说明中提及的 “MKCode”、“OHCodium”、“Visual Studio Code”、“VS Code”、“HarmonyOS”、“OpenHarmony”、“GitHub”、“OpenAI / Codex” 等名称与商标均归其各自合法权利人所有，仅用于说明兼容性与上游来源。
 - **版权与合规反馈**：本仓库尽可能完整保留并标注了所有上游开源项目的署名与许可证；如您发现任何遗漏、署名不当或合规问题，请通过 GitHub Issue 告知，我们将在第一时间核实并修正或移除相关内容。
