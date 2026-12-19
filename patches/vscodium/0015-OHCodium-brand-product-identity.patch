@@ -6,14 +6,12 @@ Subject: [PATCH] VSCode2theMoon: brand product identity
 Use VSCode2theMoon for the generated product identity and local application
 storage/protocol names. Keep upstream license, documentation and release
 URLs until the community repository is finalized.
----
- product.json | 36 ++++++++++++++++++------------------
- 1 file changed, 18 insertions(+), 18 deletions(-)
 
 diff --git a/product.json b/product.json
+index b68ce9a..7b5db2b 100644
 --- a/product.json
 +++ b/product.json
-@@ -1,8 +1,8 @@
+@@ -1,10 +1,10 @@
  {
 -  "nameShort": "VSCodium",
 -  "nameLong": "VSCodium",
@@ -28,7 +26,10 @@ diff --git a/product.json b/product.json
 +  "sharedDataFolderName": ".vscode2themoon-shared",
 +  "win32MutexName": "vscode2themoon",
    "licenseName": "MIT",
-@@ -13,8 +13,8 @@
+   "licenseUrl": "https://github.com/VSCodium/vscodium/blob/master/LICENSE",
+   "serverLicenseUrl": "https://github.com/microsoft/vscode/blob/main/LICENSE.txt",
+@@ -12,29 +12,29 @@
+   "serverLicense": [],
    "serverLicensePrompt": "",
    "serverApplicationName": "codium-server",
 -  "serverDataFolderName": ".vscodium-server",
@@ -42,7 +43,8 @@ diff --git a/product.json b/product.json
 +  "win32NameVersion": "VSCode2theMoon",
 +  "win32RegValueName": "VSCode2theMoon",
    "win32x64AppId": "{{88DA3577-054F-4CA1-8122-7D820494CFFB}",
-@@ -23,7 +23,7 @@
+   "win32arm64AppId": "{{67DEE444-3D04-4258-B92A-BC1F0FF2CAE4}",
+   "win32x64UserAppId": "{{2E1F05D1-C245-4562-81EE-28188DB6FD17}",
    "win32arm64UserAppId": "{{57FD70A5-1B8D-4875-9F40-C5553F094828}",
 -  "win32AppUserModelId": "VSCodium.VSCodium",
 -  "win32ShellNameShort": "VSCodium",
@@ -55,15 +57,16 @@ diff --git a/product.json b/product.json
 +  "win32TunnelMutex": "vscode2themoon-tunnel",
 +  "darwinBundleIdentifier": "com.vscode2themoon",
    "darwinProfileUUID": "47827DD9-4734-49A0-AF80-7E19B11495CC",
-@@ -30,3 +30,3 @@
    "darwinProfilePayloadUUID": "CF808BE7-53F3-46C6-A7E2-7EDB98A5E959",
+   "linuxDesktopName": "com.visualstudio.CodeOSS",
 -  "linuxIconName": "vscodium",
 +  "linuxIconName": "vscode2themoon",
    "licenseFileName": "LICENSE.txt",
-@@ -34,3 +34,3 @@
-   "nodejsRepository": "https://nodejs.org",
+   "reportIssueUrl": "https://github.com/VSCodium/vscodium/issues/new",
+   "nodejsArtifactFeed": "",
+   "electronArtifactFeed": "",
 -  "urlProtocol": "vscodium",
 +  "urlProtocol": "vscode2themoon",
    "agentsTelemetryAppName": "agents",
--- 
-2.50.1 (Apple Git-155)
+   "webviewContentExternalBaseUrlTemplate": "https://{{uuid}}.vscode-cdn.net/insider/ef65ac1ba57f57f2a3961bfe94aa20481caca4c6/out/vs/workbench/contrib/webview/browser/pre/",
+   "builtInExtensions": [

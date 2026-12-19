@@ -2,6 +2,7 @@ import base64
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -14,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HAP_ROOT = REPO_ROOT / "ohos_hap"
 APP_ROOT = HAP_ROOT / "web_engine/src/main/resources/resfile/resources/app"
 PATCH_ROOT = REPO_ROOT / "patches/vscodium"
-VSCODE_ROOT = REPO_ROOT.parent / "ohcodium-build/vscodium/vscode"
+VSCODE_ROOT = Path(os.environ.get("VSCODE_SOURCE", REPO_ROOT.parent / "ohcodium-build/vscodium-1.143.17232/vscode"))
 
 
 def _has_app_root() -> bool:
@@ -49,7 +50,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_reproducible_patches_are_complete_and_clean(self):
         patches = sorted(PATCH_ROOT.glob("*.patch"))
-        self.assertEqual(len(patches), 23, "Expected numbered patches 0001..0023")
+        self.assertEqual(len(patches), 25, "Expected numbered patches 0001..0025")
         for idx, patch in enumerate(patches, start=1):
             self.assertTrue(
                 patch.name.startswith(f"{idx:04d}-"),
@@ -85,12 +86,12 @@ class DevelopmentFeatureTests(unittest.TestCase):
             fake_vscode = tmp_path / "vscode"
             fake_vscode.mkdir()
             (fake_vscode / "package.json").write_text(
-                json.dumps({"name": "code-oss-dev", "version": "1.121.03429"}) + "\n"
+                json.dumps({"name": "code-oss-dev", "version": "1.143.17232"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.121.0-h1.0.017")
+            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.1.000")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.121.0-h1.0.017")
+            self.assertEqual(pkg["version"], "1.143.1-h1.1.000")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -118,7 +119,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertEqual(props["remote.SSH.serverValidation"]["default"], "strict")
             self.assertEqual(
                 props["remote.SSH.serverDownloadUrlTemplate"]["default"],
-                "https://github.com/VSCodium/vscodium/releases/download/1.121.03429/vscodium-reh-${os}-${arch}-1.121.03429.tar.gz",
+                "https://github.com/VSCodium/vscodium/releases/download/1.143.17232/vscodium-reh-${os}-${arch}-1.143.17232.tar.gz",
             )
             askpass_sh = fake_app / "extensions/open-remote-ssh/lib/native/askpass.sh"
             self.assertTrue(askpass_sh.stat().st_mode & 0o111)
@@ -128,7 +129,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
             )
             self.assertEqual(zh_manifest["publisher"], "MS-CEINTL")
             self.assertEqual(zh_manifest["name"], "vscode-language-pack-zh-hans")
-            self.assertEqual(zh_manifest["version"], "1.121.0")
+            self.assertEqual(zh_manifest["version"], "1.148.0")
             self.assertTrue(
                 (fake_app / "extensions/vscode-language-pack-zh-hans/translations/main.i18n.json").is_file()
             )
@@ -185,7 +186,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         for forbidden in ("GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_SSL_CAINFO", "development-tools.org"):
             self.assertNotIn(forbidden, patch_text)
         if _has_vscode_root():
-            main_source = (VSCODE_ROOT / "src/main.ts").read_text()
+            main_source = (VSCODE_ROOT / "src/mainImpl.ts").read_text()
             for forbidden in ("GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_SSL_CAINFO", "development-tools.org"):
                 self.assertNotIn(forbidden, main_source)
 
@@ -215,7 +216,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         helper = _load_module("prepare_tree", REPO_ROOT / "scripts/prepare-vscode2themoon-tree.py")
         with tempfile.TemporaryDirectory() as tmp:
             app = Path(tmp)
-            (app / "product.json").write_text(json.dumps({"commit": "987c9597516278c9fcf10d963a0592ce1384ab93"}))
+            (app / "product.json").write_text(json.dumps({"commit": "e646868227c3e3a9e3f24277c8c7220be42c0be7"}))
             with self.assertRaisesRegex(SystemExit, "Remote-SSH requires VSCodium build"):
                 helper.install_bundled_extensions(app)
             self.assertFalse((app / "extensions").exists())
@@ -227,14 +228,14 @@ class DevelopmentFeatureTests(unittest.TestCase):
         manifest = json.loads(manifest_path.read_text())
         properties = manifest["contributes"]["configuration"]["properties"]
         product = json.loads((APP_ROOT / "product.json").read_text())
-        self.assertEqual(product["commit"], "824c4c46a288b839f13b24022655329c2aeb9f81")
+        self.assertEqual(product["commit"], "c072cf642cbbadabefa22f39c58cc902a8b7427f")
         self.assertEqual(product["serverApplicationName"], "codium-server")
         self.assertEqual(properties["remote.SSH.serverBinaryName"]["default"], product["serverApplicationName"])
         self.assertEqual(properties["remote.SSH.serverVersion"]["default"], "match")
         self.assertEqual(properties["remote.SSH.serverValidation"]["default"], "strict")
         self.assertEqual(
             properties["remote.SSH.serverDownloadUrlTemplate"]["default"],
-            "https://github.com/VSCodium/vscodium/releases/download/1.121.03429/vscodium-reh-${os}-${arch}-1.121.03429.tar.gz",
+            "https://github.com/VSCodium/vscodium/releases/download/1.143.17232/vscodium-reh-${os}-${arch}-1.143.17232.tar.gz",
         )
 
     def test_openssh_hnp_uses_native_packaging_format(self):
@@ -320,13 +321,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.121.0-h1.0.017"', app_config)
-        self.assertIn('"versionCode": 1000018', app_config)
+        self.assertIn('"versionName": "1.143.1-h1.1.000"', app_config)
+        self.assertIn('"versionCode": 1000020', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.121.0-h1.0.017")
+            self.assertEqual(package["version"], "1.143.1-h1.1.000")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.121.0-h1.0.017")
+            self.assertEqual(product["version"], "1.143.1-h1.1.000")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())
@@ -335,13 +336,30 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 )
                 self.assertEqual(actual, expected, f"Stale product.json checksum for {rel}")
 
+    def test_modern_workbench_defaults_and_resources(self):
+        if _has_vscode_root():
+            browser = VSCODE_ROOT / "src/vs/workbench/browser/workbench.contribution.ts"
+            self.assertRegex(browser.read_text(), r"\[LayoutSettings.MODERN_UI\]:\s*\{[^}]*'default': true")
+        if _has_app_root():
+            icons = APP_ROOT / "extensions/theme-modern-icons"
+            info = json.loads((icons / "package.json").read_text())["contributes"]["iconThemes"][0]
+            self.assertEqual(info["id"], "vscode-modern-icons")
+            self.assertTrue((icons / info["path"]).is_file())
+            js = (APP_ROOT / "out/vs/workbench/workbench.desktop.main.js").read_text()
+            for marker in ("workbench.experimental.modernUI", "vscode.vscode-modern-icons-vscode-modern-icons", "Dark 2026"):
+                self.assertIn(marker, js, marker)
+            self.assertTrue((APP_ROOT / "out/mainImpl.js").is_file())
+            for resource in ("vscode-oniguruma/release/onig.wasm", "@xterm/xterm/lib/xterm.js",
+                             "@vscode/tree-sitter-wasm/wasm/tree-sitter.wasm"):
+                self.assertTrue((APP_ROOT / "node_modules" / resource).is_file(), resource)
+
     def test_minify_concurrency_is_bounded(self):
         patch_text = (PATCH_ROOT / "0020-VSCode2theMoon-bounded-minify-and-local-vsix.patch").read_text()
-        self.assertIn("pLimit", patch_text)
+        self.assertIn("mapWithConcurrency", patch_text)
         self.assertIn("VSCODE_MINIFY_CONCURRENCY", patch_text)
         if _has_vscode_root():
-            optimize = (VSCODE_ROOT / "build/lib/optimize.ts").read_text()
-            self.assertIn("pLimit", optimize)
+            optimize = (VSCODE_ROOT / "build/next/index.ts").read_text()
+            self.assertIn("mapWithConcurrency", optimize)
             self.assertIn("VSCODE_MINIFY_CONCURRENCY", optimize)
 
     def test_upgrade_cache_is_versioned(self):
@@ -359,7 +377,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         self.assertIn("clearDirectoryContents(cacheDir", upgrade_ets)
 
         if _has_vscode_root():
-            main_source = (VSCODE_ROOT / "src/main.ts").read_text()
+            main_source = (VSCODE_ROOT / "src/mainImpl.ts").read_text()
             call_index = main_source.index("cleanupStaleCachesOnUpgradeSync(userDataPath")
             for constant in ("UPGRADE_VERSION_MARKER", "UPGRADE_DIAG_LOG", "REGENERABLE_CACHE_DIRS"):
                 self.assertLess(main_source.index(f"const {constant} ="), call_index, constant)
@@ -615,7 +633,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         if not _has_vscode_root():
             self.skipTest("External VSCodium source tree is not checked out")
         files = [
-            VSCODE_ROOT / "src/main.ts",
+            VSCODE_ROOT / "src/mainImpl.ts",
             VSCODE_ROOT / "src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts",
             VSCODE_ROOT / "src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts",
             VSCODE_ROOT / "src/vs/workbench/contrib/authentication/browser/actions/signInWithGitHubAction.ts",
@@ -666,7 +684,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertEqual(packaged, source)
 
     def test_zh_hans_language_pack_is_bundled_and_default(self):
-        vsix_path = REPO_ROOT / "third_party/vsix/MS-CEINTL.vscode-language-pack-zh-hans-1.121.0.vsix"
+        vsix_path = REPO_ROOT / "third_party/vsix/MS-CEINTL.vscode-language-pack-zh-hans-1.148.0.vsix"
         self.assertTrue(vsix_path.is_file(), "Simplified Chinese language pack VSIX is not vendored")
         with zipfile.ZipFile(vsix_path) as package:
             names = package.namelist()
@@ -679,7 +697,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         self.assertIn("return isOhos ? 'zh-cn' : undefined;", patch_text)
 
         if _has_vscode_root():
-            main_source = (VSCODE_ROOT / "src/main.ts").read_text()
+            main_source = (VSCODE_ROOT / "src/mainImpl.ts").read_text()
             self.assertIn("ensureBuiltinLanguagePacksSync(userDataPath)", main_source)
             self.assertIn("return isOhos ? 'zh-cn' : undefined;", main_source)
 
@@ -688,7 +706,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertTrue((zh_dir / "package.json").is_file(), "Built-in zh-cn pack missing in APP_ROOT")
             self.assertTrue((zh_dir / "translations/main.i18n.json").is_file())
             manifest = json.loads((zh_dir / "package.json").read_text())
-            self.assertEqual(manifest["version"], "1.121.0")
+            self.assertEqual(manifest["version"], "1.148.0")
 
     def test_remote_ssh_license_is_vendored(self):
         vsix_path = REPO_ROOT / "third_party/vsix/jeanp413.open-remote-ssh-0.6.2.vsix"

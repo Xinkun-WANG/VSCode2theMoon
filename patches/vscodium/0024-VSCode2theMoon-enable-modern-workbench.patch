@@ -1,0 +1,41 @@
+Subject: [PATCH] Enable the upstream Modern UI by default
+
+diff --git a/src/vs/workbench/browser/workbench.contribution.ts b/src/vs/workbench/browser/workbench.contribution.ts
+index 84073f3..7afd04c 100644
+--- a/src/vs/workbench/browser/workbench.contribution.ts
++++ b/src/vs/workbench/browser/workbench.contribution.ts
+@@ -916,7 +916,7 @@ const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Con
+ 			},
+ 			[LayoutSettings.MODERN_UI]: {
+ 				'type': 'boolean',
+-				'default': false,
++				'default': true,
+ 				'description': localize('modernUI', "Controls whether the Modern UI Update is enabled. When on, the side bars and bottom panel are shown as floating cards with rounded corners and gaps, and a set of refreshed workbench styles is applied, matching the Agents window design."),
+ 				experiment: { mode: 'auto' },
+ 			},
+diff --git a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+index 28ab756..8ab6200 100644
+--- a/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
++++ b/src/vs/workbench/services/themes/browser/workbenchThemeService.ts
+@@ -51,7 +51,7 @@ import { toAction } from '../../../../base/common/actions.js';
+ 
+ const defaultThemeExtensionId = 'vscode-theme-defaults';
+ 
+-const DEFAULT_FILE_ICON_THEME_ID = 'vscode.vscode-theme-seti-vs-seti';
++const DEFAULT_FILE_ICON_THEME_ID = 'vscode.vscode-modern-icons-vscode-modern-icons';
+ const fileIconsEnabledClass = 'file-icons-enabled';
+ 
+ const colorThemeRulesClassName = 'contributedColorTheme';
+diff --git a/src/vs/workbench/services/themes/common/workbenchThemeService.ts b/src/vs/workbench/services/themes/common/workbenchThemeService.ts
+index 3591720..666a61f 100644
+--- a/src/vs/workbench/services/themes/common/workbenchThemeService.ts
++++ b/src/vs/workbench/services/themes/common/workbenchThemeService.ts
+@@ -45,7 +45,7 @@ export namespace ThemeSettingDefaults {
+ 	export const COLOR_THEME_HC_DARK = 'Default High Contrast';
+ 	export const COLOR_THEME_HC_LIGHT = 'Default High Contrast Light';
+ 
+-	export const FILE_ICON_THEME = 'vs-seti';
++	export const FILE_ICON_THEME = 'vscode-modern-icons';
+ 	export const PRODUCT_ICON_THEME = 'Default';
+ }
+ 

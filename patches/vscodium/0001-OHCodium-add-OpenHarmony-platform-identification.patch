@@ -7,12 +7,9 @@ value while retaining Linux-compatible behavior through `isLinux`.
 
 This patch is the platform foundation for subsequent OpenHarmony-specific
 terminal, window, path, keyboard and workbench adaptations.
----
- src/vs/base/common/platform.ts | 13 +++++++++----
- 1 file changed, 9 insertions(+), 4 deletions(-)
 
 diff --git a/src/vs/base/common/platform.ts b/src/vs/base/common/platform.ts
-index 3013e094..4afda877 100644
+index bc542ba..b20c6b8 100644
 --- a/src/vs/base/common/platform.ts
 +++ b/src/vs/base/common/platform.ts
 @@ -10,6 +10,7 @@ export const LANGUAGE_DEFAULT = 'en';
@@ -21,9 +18,9 @@ index 3013e094..4afda877 100644
  let _isLinux = false;
 +let _isOhos = false;
  let _isLinuxSnap = false;
+ let _isChromeOS = false;
  let _isNative = false;
- let _isWeb = false;
-@@ -74,7 +75,8 @@ declare const navigator: INavigator;
+@@ -75,7 +76,8 @@ declare const navigator: INavigator;
  if (typeof nodeProcess === 'object') {
  	_isWindows = (nodeProcess.platform === 'win32');
  	_isMacintosh = (nodeProcess.platform === 'darwin');
@@ -33,25 +30,25 @@ index 3013e094..4afda877 100644
  	_isLinuxSnap = _isLinux && !!nodeProcess.env['SNAP'] && !!nodeProcess.env['SNAP_REVISION'];
  	_isElectron = isElectronProcess;
  	_isCI = !!nodeProcess.env['CI'] || !!nodeProcess.env['BUILD_ARTIFACTSTAGINGDIRECTORY'] || !!nodeProcess.env['GITHUB_WORKSPACE'];
-@@ -100,7 +102,8 @@ else if (typeof navigator === 'object' && !isElectronRenderer) {
+@@ -101,7 +103,8 @@ else if (typeof navigator === 'object' && !isElectronRenderer) {
  	_isWindows = _userAgent.indexOf('Windows') >= 0;
  	_isMacintosh = _userAgent.indexOf('Macintosh') >= 0;
  	_isIOS = (_userAgent.indexOf('Macintosh') >= 0 || _userAgent.indexOf('iPad') >= 0 || _userAgent.indexOf('iPhone') >= 0) && !!navigator.maxTouchPoints && navigator.maxTouchPoints > 0;
 -	_isLinux = _userAgent.indexOf('Linux') >= 0;
-+	_isOhos = _userAgent.toLowerCase().indexOf('openharmony') >= 0;
++	_isOhos = _userAgent.toLowerCase().includes('openharmony');
 +	_isLinux = _userAgent.indexOf('Linux') >= 0 || _isOhos;
+ 	_isChromeOS = _userAgent.indexOf('CrOS') >= 0;
  	_isMobile = _userAgent?.indexOf('Mobi') >= 0;
  	_isWeb = true;
- 	_language = nls.getNLSLanguage() || LANGUAGE_DEFAULT;
-@@ -142,6 +145,7 @@ if (_isMacintosh) {
+@@ -144,6 +147,7 @@ if (_isMacintosh) {
  export const isWindows = _isWindows;
  export const isMacintosh = _isMacintosh;
  export const isLinux = _isLinux;
 +export const isOhos = _isOhos;
  export const isLinuxSnap = _isLinuxSnap;
+ export const isChromeOS = _isChromeOS;
  export const isNative = _isNative;
- export const isElectron = _isElectron;
-@@ -251,9 +255,10 @@ export const setTimeout0 = (() => {
+@@ -254,9 +258,10 @@ export const setTimeout0 = (() => {
  export const enum OperatingSystem {
  	Windows = 1,
  	Macintosh = 2,
@@ -64,5 +61,3 @@ index 3013e094..4afda877 100644
  
  let _isLittleEndian = true;
  let _isLittleEndianComputed = false;
--- 
-2.50.1

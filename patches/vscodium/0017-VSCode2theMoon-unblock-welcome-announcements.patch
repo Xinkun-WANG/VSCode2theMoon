@@ -3,10 +3,9 @@ Subject: [PATCH] VSCode2theMoon: keep Welcome page non-blocking
 
 Disable remote extraAnnouncements by default and fetch them asynchronously
 with a short AbortController timeout so the Welcome page never blocks render.
----
 
 diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
-index 385216a4..8c848f89 100644
+index 385216a..8c848f8 100644
 --- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
 +++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
 @@ -317,7 +317,7 @@ configurationRegistry.registerConfiguration({
@@ -19,10 +18,10 @@ index 385216a4..8c848f89 100644
  			tags: ['usesOnlineServices']
  		},
 diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
-index 7692407a..4a9fe91c 100644
+index 8b45e19..c0a1d97 100644
 --- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
 +++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
-@@ -940,7 +940,7 @@ export class GettingStartedPage extends EditorPane {
+@@ -942,7 +942,7 @@ export class GettingStartedPage extends EditorPane {
  		const startList = this.buildStartList();
  		const recentList = this.buildRecentlyOpenedList();
  		const gettingStartedList = this.buildGettingStartedWalkthroughsList();
@@ -30,8 +29,8 @@ index 7692407a..4a9fe91c 100644
 +		const announcementList = this.buildAnnouncementList();
  
  		const footerChildren: HTMLElement[] = [];
- 		if (canShowAgentsBanner(this.chatEntitlementService)) {
-@@ -1158,7 +1158,7 @@ export class GettingStartedPage extends EditorPane {
+ 		const agentsBanner = createAgentsBanner(
+@@ -1159,7 +1159,7 @@ export class GettingStartedPage extends EditorPane {
  		}).catch(onUnexpectedError);
  	}
  
@@ -40,7 +39,7 @@ index 7692407a..4a9fe91c 100644
  		const renderAnnouncement = (announcement: AnnouncementEntry) => {
  			const { title, url } = announcement;
  			const li = $('li');
-@@ -1183,31 +1183,38 @@ export class GettingStartedPage extends EditorPane {
+@@ -1184,31 +1184,38 @@ export class GettingStartedPage extends EditorPane {
  			contextService: this.contextService
  		});
  

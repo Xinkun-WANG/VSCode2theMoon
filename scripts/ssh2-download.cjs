@@ -121,7 +121,7 @@ exports.install = async function install(connection, script, options, logger) {
     }
 };
 
-// A mirror base contains release directories, e.g. https://host/download/1.121.03429/...
+// A mirror base contains release directories, e.g. https://host/download/1.143.17232/...
 exports.template = function template(original) {
     const base = vscode.workspace.getConfiguration('remote.SSH').get('serverDownloadMirror', '').trim();
     if (!base) return original;

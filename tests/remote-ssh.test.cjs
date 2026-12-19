@@ -21,7 +21,7 @@ function loadCache(home, download) {
 }
 
 function loadInstaller(mode = get('localServerDownload'), download = fetch, home, settings = {}) {
-    const vscode = { version: '1.121.0', env: { appRoot }, workspace: { getConfiguration: () => ({ get: key => key === 'localServerDownload' ? mode : settings[key] ?? get(key) }) } };
+    const vscode = { version: '1.143.1', env: { appRoot }, workspace: { getConfiguration: () => ({ get: key => key === 'localServerDownload' ? mode : settings[key] ?? get(key) }) } };
     // Load the VSIX installer module directly instead of activating a VS Code window.
     const source = fs.readFileSync(path.join(extension, 'lib/extension.js'), 'utf8');
     const entry = source.replace('let n=r(4265);module.exports=n', 'return r(5704)');
@@ -58,7 +58,7 @@ test('Ubuntu ARM64 bootstrap needs neither a releases lookup nor the shared inst
             input: script, timeout: 5000, env: { HOME: home, XDG_RUNTIME_DIR: home, PATH: home + ':/usr/bin:/bin' },
         });
         assert.equal(fs.readFileSync(path.join(home, 'url'), 'utf8').trim(),
-            'https://github.com/VSCodium/vscodium/releases/download/1.121.03429/vscodium-reh-linux-arm64-1.121.03429.tar.gz');
+            'https://github.com/VSCodium/vscodium/releases/download/1.143.17232/vscodium-reh-linux-arm64-1.143.17232.tar.gz');
     } finally {
         fs.rmSync(home, { recursive: true, force: true });
     }
@@ -125,7 +125,7 @@ for (const [mode, remoteResult, transfers] of [
         const traces = [];
         const installer = loadInstaller(mode, async url => {
             count++;
-            assert.match(url.href, /\/vscodium-reh-linux-arm64-1\.121\.03429\.tar\.gz$/);
+            assert.match(url.href, /\/vscodium-reh-linux-arm64-1\.143\.17232\.tar\.gz$/);
             return remoteResult === 'http-error' ? new Response(null, { status: 503 }) : new Response(archive);
         }, home);
         const connection = {
@@ -229,8 +229,8 @@ test('cache rejects damaged content and keeps Linux builds separate', async t =>
     const arm = cache.target(options, 'linux');
     const x64 = cache.target({ ...options, serverArch: 'x64' }, 'linux');
     assert.notEqual(arm.file, x64.file);
-    assert.equal(arm.size, 80992859);
-    assert.equal(x64.size, 83274107);
+    assert.equal(arm.size, 87437958);
+    assert.equal(x64.size, 89902243);
     const asset = cache.target({ ...options, commit: 'fixture' }, 'linux');
     const obtain = () => cache.obtain(asset, new AbortController().signal, () => {}, { info() {} });
     const file = await obtain();

@@ -2,7 +2,9 @@
 
 **VSCode2theMoon**（包名 `com.xinkun.vscode2themoon`）是基于 **MKCode / OHCodium** 与 **VSCodium** 的 HarmonyOS / OpenHarmony PC 代码编辑器移植。本仓库采用“HAP 外壳 + 原子补丁 + 辅助脚本 + 内置扩展源”的方式组织：克隆仓库并拉取 Git LFS 运行时资源后，任何人都可以按本文步骤在一台 x86_64 Linux 主机上完整复现编译与 HAP 打包。
 
-> 当前开发基线为 VSCodium `1.121.03429`（Code OSS `1.121.0`），对应发行版本 `1.121.0-h1.0.017`（`versionCode: 1000018`）。补丁按该版本制作，不保证可直接用于其他版本。
+> 当前开发基线为 VSCodium `1.143.17232`（Code OSS `1.143.1`），对应发行版本 `1.143.1-h1.1.000`（`versionCode: 1000020`）。补丁按该版本制作，不保证可直接用于其他版本。
+
+默认启用新版工作台圆角布局（`workbench.experimental.modernUI`）和 `vscode-modern-icons` 文件图标，保留显式设置。新版内置 Dark 2026、Light 2026 主题。鸿蒙 Electron 仍为 37.2.0，内嵌 Node 为 22.17.0。回退源码的本地标签为 `v1.121.0-h1.0.017`。SSH 首次连接可能需要安装新版 VSCodium Server。
 
 ## 1. 仓库内容与边界
 
@@ -10,11 +12,11 @@
 
 - `ohos_hap/`：不含 VSCodium 应用层的 Electron HAP 工程模板，包含 ArkTS 升级清理（`UpgradeCleanup.ets`）、Web Engine、ARM64 原生 `.so` / `.node` 模块、VSCode2theMoon 品牌图标源与分层图标；
 - `ohos_hap/hnp/arm64-v8a/`：默认包所需的四个私有 HNP（Git LFS 托管）：`electron.hnp`、`rg.hnp`、`unzip.hnp`、`openssh.hnp`；
-- `patches/vscodium/`：按序号 `0001`–`0023` 顺序应用的 OpenHarmony 与 VSCode2theMoon 原子补丁（涵盖应用层打包、覆盖升级缓存隔离、非阻塞 Welcome 页、Accounts 菜单 GitHub 登录、零 V8 进程开销的 Git Askpass IPC、纯矢量工作台图标、内存受限压缩、最多三个窗口的多窗口支持、关闭所有窗口后的单窗口恢复以及默认简体中文语言包自举）；
+- `patches/vscodium/`：按序号 `0001`–`0025` 顺序应用的 OpenHarmony 与 VSCode2theMoon 原子补丁（涵盖应用层打包、覆盖升级缓存隔离、非阻塞 Welcome 页、Accounts 菜单 GitHub 登录、零 V8 进程开销的 Git Askpass IPC、纯矢量工作台图标、内存受限压缩、最多三个窗口的多窗口支持、关闭所有窗口后的单窗口恢复以及默认简体中文语言包自举）；
 - `third_party/harmony-tools/`：内置的 Harmony Tools 扩展（支持 Harmonybrew / 本地 Git 选择与检测，以及 Codex 插件启动失败时一键切换为 Harmonybrew/本地 Codex CLI 后端）；
-- `third_party/vsix/`：内置的 `jeanp413.open-remote-ssh` `0.6.2` 与 `MS-CEINTL.vscode-language-pack-zh-hans` `1.121.0` VSIX；
+- `third_party/vsix/`：内置的 `jeanp413.open-remote-ssh` `0.6.2` 与 `MS-CEINTL.vscode-language-pack-zh-hans` `1.148.0` VSIX；
 - `scripts/`：
-  - `prepare-vscode2themoon-tree.py`：一键应用 `0001`–`0023` 补丁、同步窗口图标与版本号、安装内置扩展（含简体中文语言包）；
+  - `prepare-vscode2themoon-tree.py`：一键应用 `0001`–`0025` 补丁、同步窗口图标与版本号、安装内置扩展（含简体中文语言包）；
   - `hnp-postprocess.py`：注入 HNP、配置 `electron.hnp` / `rg.hnp` 的 `independentSign` 标记、剔除 sourcemap，并以 Hvigor 原生无 Data Descriptor 的 FAT `ZIP_STORED` 头重写 HAP；
   - `package-openssh.py`、`package-development-tools.py`：用于重新构建 `openssh.hnp` 或可选 `development-tools.hnp`；
 - `tests/`：仓库完整性、补丁、扩展与 HAP 后处理自动化测试。
@@ -29,12 +31,12 @@
 
 | 组件 | 版本 |
 | --- | --- |
-| VSCode2theMoon | `1.121.0-h1.0.017` (`versionCode: 1000018`) |
+| VSCode2theMoon | `1.143.1-h1.1.000` (`versionCode: 1000020`) |
 | Bundle Name | `com.xinkun.vscode2themoon` |
-| VSCodium | `1.121.03429` |
-| VSCodium commit | `eb967d7bffbcbaec6f9aa89ef7515b3cfe46dd0b` |
-| Code OSS | `1.121.0` |
-| Code OSS commit | `987c9597516278c9fcf10d963a0592ce1384ab93` |
+| VSCodium | `1.143.17232` |
+| VSCodium commit | `ca7f7b44b5e5c3faa663f6cdc043998f71936653` |
+| Code OSS | `1.143.1` |
+| Code OSS commit | `e646868227c3e3a9e3f24277c8c7220be42c0be7` |
 | Node.js | `22.22.1` |
 | Electron 运行时 | `37.2.0` |
 | Node module ABI | `136` |
@@ -47,13 +49,13 @@
 克隆本仓库并拉取 Git LFS 运行资源
         |
         v
-获取 VSCodium 1.121.03429 并运行 get_repo.sh + prepare_vscode.sh
+获取 VSCodium 1.143.17232 并运行 get_repo.sh + prepare_vscode.sh
         |
         v
-运行 scripts/prepare-vscode2themoon-tree.py prepare（应用 0001–0023 补丁、图标、版本）
+运行 scripts/prepare-vscode2themoon-tree.py prepare（应用 0001–0025 补丁、图标、版本）
         |
         v
-编译 vscode-openharmony-arm64-min（支持低内存分阶段构建）
+用 esbuild 编译桌面工作台和 Git 扩展，再运行 package-workbench.py
         |
         v
 rsync -ac --delete 注入 resources/app 并安装内置扩展（install-extensions）
@@ -81,7 +83,7 @@ VSCode2theMoon/
 ├── patches/
 │   └── vscodium/
 │       ├── 0001-....patch
-│       └── ... 0023-....patch
+│       └── ... 0025-....patch
 ├── scripts/
 │   ├── prepare-vscode2themoon-tree.py
 │   ├── hnp-postprocess.py
@@ -162,40 +164,53 @@ npm install -g @deveco/deveco-cli
 devecocli --version
 ```
 
-## 6. 获取并准备 VSCodium 1.121.03429
+## 6. 获取并准备 VSCodium 1.143.17232
 
 在仓库外的独立构建目录中拉取 VSCodium 并运行上游准备脚本（如需中国大陆镜像，可按需配置 `npm_config_registry`、`VSCODIUM_REPOSITORY_URL` 等环境变量）：
 
 ```bash
-export VSCODIUM_ROOT="$BUILD_ROOT/vscodium"
+export VSCODIUM_ROOT="$BUILD_ROOT/vscodium-1.143.17232"
 export VSCODIUM_REPOSITORY_URL="${VSCODIUM_REPOSITORY_URL:-https://github.com/VSCodium/vscodium.git}"
 
-git clone --branch 1.121.03429 --depth 1 \
+git clone --branch 1.143.17232 --depth 1 \
   "$VSCODIUM_REPOSITORY_URL" "$VSCODIUM_ROOT"
 
 git -C "$VSCODIUM_ROOT" rev-parse HEAD
-# 必须为 eb967d7bffbcbaec6f9aa89ef7515b3cfe46dd0b
+# 必须为 ca7f7b44b5e5c3faa663f6cdc043998f71936653
 cat "$VSCODIUM_ROOT/upstream/stable.json"
-# tag 必须为 1.121.0，commit 必须为 987c9597516278c9fcf10d963a0592ce1384ab93
+# tag 必须为 1.143.1，commit 必须为 e646868227c3e3a9e3f24277c8c7220be42c0be7
 
 cd "$VSCODIUM_ROOT"
 export SHOULD_BUILD=yes
 export SHOULD_BUILD_REH=no
 export CI_BUILD=no
 export OS_NAME=linux
-export VSCODE_ARCH=x64
+export VSCODE_ARCH=arm64
 export VSCODE_QUALITY=stable
-export RELEASE_VERSION=1.121.03429
+export RELEASE_VERSION=1.143.17232
+export MAX_OLD_SPACE_SIZE=4096
 
 . ./get_repo.sh
-./prepare_vscode.sh
-
+# 保留上游源码补丁和产品配置，跳过面向桌面 Electron 的原生依赖编译。
+sed '/^# {{{ install dependencies/,/^# }}}/d' prepare_vscode.sh > prepare-app.sh
+bash prepare-app.sh
 export VSCODE_SOURCE="$VSCODIUM_ROOT/vscode"
+export CODIUM_DEB="$VSCODIUM_ROOT/codium_1.143.17232_amd64.deb"
+curl -fL "https://github.com/VSCodium/vscodium/releases/download/$RELEASE_VERSION/$(basename "$CODIUM_DEB")" -o "$CODIUM_DEB"
+echo "988330df203f4d2dbfb9ee0052a0356a27af7c0a2a7ff606424c531ae4a7b538  $CODIUM_DEB" | sha256sum --check - || exit 1
+npm install --prefix "$VSCODIUM_ROOT/packaging" --ignore-scripts @electron/asar@3.4.1
+cd "$VSCODE_SOURCE"
+for dir in . build extensions/git; do
+  (cd "$dir" && npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund) || exit 1
+done
+mkdir -p extensions/node_modules
+ln -s ../../build/node_modules/esbuild extensions/node_modules/esbuild
+dpkg-deb --fsys-tarfile "$CODIUM_DEB" | tar -x --strip-components=6 ./usr/share/codium/resources/app/extensions/node_modules/typescript
 ```
 
 ## 7. 应用 VSCode2theMoon 补丁、图标与版本
 
-使用仓库自带脚本一次性应用 `patches/vscodium/0001`–`0023`、复制 256×256 窗口图标 `resources/linux/code.png`，并将 `vscode/package.json` 的版本号同步为 `ohos_hap/AppScope/app.json5` 中的 `versionName`：
+使用仓库自带脚本一次性应用 `patches/vscodium/0001`–`0025`、复制 256×256 窗口图标 `resources/linux/code.png`，并将 `vscode/package.json` 的版本号同步为 `ohos_hap/AppScope/app.json5` 中的 `versionName`：
 
 ```bash
 python3 "$REPO_ROOT/scripts/prepare-vscode2themoon-tree.py" prepare \
@@ -208,46 +223,21 @@ python3 "$REPO_ROOT/scripts/prepare-vscode2themoon-tree.py" prepare \
 git -C "$VSCODE_SOURCE" diff --check
 ```
 
-## 8. 编译 OpenHarmony app-only min 产物
+## 8. 编译和打包工作台
+
+源码编译桌面工作台、扩展宿主和 Git 扩展。其余内置扩展、JavaScript 依赖和授权文件取自同版 VSCodium 官方 deb。打包脚本校验 deb 的 SHA-256，排除 Linux 原生二进制，应用鸿蒙加载路径，并重算工作台校验值与本地化缓存标识。设备继续使用 HAP 内的 ARM64 原生库。
 
 ```bash
 cd "$VSCODE_SOURCE"
-unset BUILD_SOURCEVERSION
-. "$VSCODIUM_ROOT/version.sh"
-# 与官方 codium-server 保持一致，使用发行构建号，不能用 Code OSS 的 Git 提交号。
-test "$BUILD_SOURCEVERSION" = 824c4c46a288b839f13b24022655329c2aeb9f81 || exit 1
-```
-
-- **内存充足（≥ 24–32 GB）**：可直接执行单步编译：
-
-  ```bash
-  export NODE_OPTIONS=--max-old-space-size=16384
-  npm run compile-check-ts-native
-  npm run gulp vscode-openharmony-arm64-min
-  ```
-
-- **12–16 GB 内存主机（推荐分阶段构建，避免 Gulp 与 esbuild 并发 OOM）**：
-
-  ```bash
-  export VSCODE_MINIFY_CONCURRENCY=1
-  # 可选：如遇 GitHub API 限流，可将预下载的 builtInExtensions VSIX 放入本地目录：
-  # export VSCODE_LOCAL_VSIX_DIR=/path/to/local-vsix
-
-  NODE_OPTIONS=--max-old-space-size=7168 npm run gulp compile-build-with-mangling
-  node -e "require('node:fs').rmSync('.build/extensions', { recursive: true, force: true })"
-  NODE_OPTIONS=--max-old-space-size=4096 npm run gulp \
-    compile-non-native-extensions-build compile-extension-media-build
-  # 若主机可用内存较紧张（如 12 GB），建议限制 esbuild Go 并发，避免 minify 阶段出现 write EPIPE：
-  GOMAXPROCS=2 GOGC=40 NODE_OPTIONS=--max-old-space-size=2560 npm run gulp minify-vscode
-  NODE_OPTIONS=--max-old-space-size=4096 npm run gulp vscode-openharmony-arm64-min-packing
-  ```
-
-产物位于：
-
-```bash
+export BUILD_SOURCEVERSION=c072cf642cbbadabefa22f39c58cc902a8b7427f
 export VSCODIUM_OUTPUT="$VSCODIUM_ROOT/VSCode-openharmony-arm64"
-test -f "$VSCODIUM_OUTPUT/resources/app/out/main.js"
-test -f "$VSCODIUM_OUTPUT/resources/app/product.json"
+cp node_modules/@vscode/codicons/dist/codicon.ttf src/vs/base/browser/ui/codicons/codicon/
+node extensions/git/esbuild.mts --production
+GOMAXPROCS=2 GOGC=40 VSCODE_MINIFY_CONCURRENCY=1 NODE_OPTIONS=--max-old-space-size=3600 \
+  node build/next/index.ts bundle --out out-vscode-min --target desktop --minify --nls
+python3 "$REPO_ROOT/scripts/package-workbench.py" --vscode-dir "$VSCODE_SOURCE" \
+  --deb "$CODIUM_DEB" --output "$VSCODIUM_OUTPUT" \
+  --asar "$VSCODIUM_ROOT/packaging/node_modules/.bin/asar"
 ```
 
 ## 9. 注入 `resources/app` 并安装内置扩展
@@ -269,6 +259,7 @@ python3 "$REPO_ROOT/scripts/prepare-vscode2themoon-tree.py" install-extensions \
 cd "$REPO_ROOT"
 python3 -m unittest discover -s tests -v
 node --test third_party/harmony-tools/test/tool-manager.test.js
+node tests/bootstrap-node22.test.cjs
 node tests/window-restore.test.cjs
 node tests/remote-ssh.test.cjs
 ```
@@ -334,13 +325,13 @@ unzip -tqq "$HAP_ROOT/electron/build/default/outputs/default/electron-default-re
 6. **GitHub 登录与 Git 操作**：在左下角 Accounts 菜单登录 GitHub 一次即可，Welcome 页克隆私有仓库与 Source Control 的 `git pull` / `git clone` 均不再重复要求登录或报认证/CodeRange 错误。
 7. **终端与搜索**：集成终端可正常启动，工作区文本搜索可调用 `rg.hnp`。
 8. **Harmonybrew Git 与 Codex CLI 助手**：可在 Source Control 的 Git Setup 视图选择或安装 Harmonybrew Git；当 Codex 扩展内置后端在鸿蒙 PC 启动失败时，右下角可弹出标准引导并一键配置 Harmonybrew / 本地 Codex CLI。
-9. **Remote-SSH**：使用内置扩展连接远程主机并打开文件夹，确认远程扩展主机持续运行。客户端与 VSCodium `1.121.03429` 服务端的构建号须一致，默认启用严格校验。内置扩展使用 `match` 跳过发行版列表查询，下载地址固定完整发行版号，按远端系统和架构选择服务包。若扩展主机以代码 55 退出，请核对两端 `product.json` 的 `commit`。
+9. **Remote-SSH**：使用内置扩展连接远程主机并打开文件夹，确认远程扩展主机持续运行。客户端与 VSCodium `1.143.17232` 服务端的构建号须一致，默认启用严格校验。内置扩展使用 `match` 跳过发行版列表查询，下载地址固定完整发行版号，按远端系统和架构选择服务包。若扩展主机以代码 55 退出，请核对两端 `product.json` 的 `commit`。
    - 默认 Linux 连接先使用已有的 `~/.vscode2themoon-server/bin/<commit>`。没有本项目的服务端时，检查 `~/.vscodium-server/bin/<commit>` 中的 VSCodium Server。构建号、架构和运行环境匹配时直接使用已有程序，日志出现 `Reusing VSCodium Server`。连接令牌、PID 和启动日志独立存放。连接后选择子目录作为项目，窗口重载时应直接复用已有的服务进程。日志中的 `Reconnecting to running VSCodium Server` 表示重连成功匹配到已有进程。
    - 找不到兼容程序时，默认 `ssh2` 后端优先复用本机缓存，再尝试远端下载。远端低速、下载失败、缺少下载工具或压缩包损坏时，本机会按远端架构通过 HTTPS 下载，并沿已登录的 SSH 连接回传。输出面板的 `[local-download]` 表示已触发回传。微软的 `~/.vscode-server` 不参与复用。自定义安装目录优先。
    - `remote.SSH.localServerDownload` 默认值为 `auto`。远端无法访问 GitHub 时可设为 `always`，直接由本机下载并回传。设为 `off` 则只允许远端下载。已有兼容服务端时，三种设置都优先复用。
    - `remote.SSH.slowDownloadThreshold` 默认 500 KiB/s。自动模式下，每 10 秒检查一次远端平均速度，低于阈值时切换到本机下载。设为 0 可关闭低速切换。状态栏和 SSH 输出显示下载、回传进度和速率，已知总大小时显示预计剩余时间。
    - 本机下载的服务包保存在 `~/.vscode2themoon/server-cache/`，按构建号、系统和架构隔离。当前 Linux x64、ARM64 版本通过 SHA-256 校验后才回传。HTTP 下载中断后重连可续传，若服务器不支持 Range 会重新下载。SSH 回传中断后可以从本机缓存重新发送。
-   - `remote.SSH.serverDownloadMirror` 默认为空，使用 GitHub。可填可信 HTTPS 镜像根地址，例如 `https://mirror.example.com/releases/download`。该目录下须按 `1.121.03429/vscodium-reh-linux-arm64-1.121.03429.tar.gz` 的结构存放官方原包。使用镜像时保留默认的 `remote.SSH.serverDownloadUrlTemplate`。
+   - `remote.SSH.serverDownloadMirror` 默认为空，使用 GitHub。可填可信 HTTPS 镜像根地址，例如 `https://mirror.example.com/releases/download`。该目录下须按 `1.143.17232/vscodium-reh-linux-arm64-1.143.17232.tar.gz` 的结构存放官方原包。使用镜像时保留默认的 `remote.SSH.serverDownloadUrlTemplate`。
 
 ## 12. 致谢与开源许可（Acknowledgments & Licenses）
 
@@ -350,9 +341,9 @@ VSCode2theMoon 建立在众多优秀开源项目与社区贡献者的工作之�
 | --- | --- | --- |
 | **MKCode / OHCodium**（作者：`MikannQAQ` / [HanversionOvO](https://github.com/HanversionOvO)，本仓库初始提交 `6a52cc1`） | 特别致谢 MKCode 作者开源的 OHCodium 项目，提供最初的 OpenHarmony / HarmonyOS VSCodium 移植框架、HAP 工程模板、Electron/HNP 适配思路及 `0001`–`0015` 基础平台补丁（本分支仅基于其公开社区版，不包含 MKCode 闭源/专有组件） | 遵循其初始仓库与各组件原始开源许可 |
 | **OpenHarmony Electron & Web Engine**（Huawei Device Co., Ltd.） | 提供 `ohos_hap/` 中的 ArkTS 窗口壳、C++ 桥接与 OpenHarmony ARM64 Electron 运行时适配 | BSD-3-Clause / Apache-2.0（以各源码文件头及模块声明为准） |
-| **[VSCodium](https://github.com/VSCodium/vscodium)**（`1.121.03429`） | 提供无遥测的社区构建配置、发行基线与 Open VSX 扩展生态配置 | MIT License |
-| **[Microsoft Code - OSS / Visual Studio Code](https://github.com/microsoft/vscode)**（`1.121.0`） | 提供上游编辑器核心源代码 | MIT License |
-| **[VS Code Chinese (Simplified) Language Pack](https://github.com/Microsoft/vscode-loc)**（`MS-CEINTL.vscode-language-pack-zh-hans` `1.121.0`，经由 Open VSX 获取） | 提供内置简体中文界面本地化资源 | MIT License |
+| **[VSCodium](https://github.com/VSCodium/vscodium)**（`1.143.17232`） | 提供无遥测的社区构建配置、发行基线与 Open VSX 扩展生态配置 | MIT License |
+| **[Microsoft Code - OSS / Visual Studio Code](https://github.com/microsoft/vscode)**（`1.143.1`） | 提供上游编辑器核心源代码 | MIT License |
+| **[VS Code Chinese (Simplified) Language Pack](https://github.com/Microsoft/vscode-loc)**（`MS-CEINTL.vscode-language-pack-zh-hans` `1.148.0`，经由 Open VSX 获取） | 提供内置简体中文界面本地化资源 | MIT License |
 | **[Open Remote - SSH](https://github.com/jeanp413/open-remote-ssh)**（`0.6.2`） | 提供内置开源 Remote-SSH 扩展（完整 `LICENSE.txt` 随 VSIX 保留） | MIT License |
 | **OpenSSH / OpenSSL / zlib**（`openssh.hnp`） | 提供 Remote-SSH 客户端所需的独立 SSH 工具链（完整许可文本随包保存在 `openssh/licenses/`）；打包结构参考了 **Termony** 的 OpenHarmony ARM64 交叉编译封装方案 | OpenSSH (BSD-style) / OpenSSL (Apache-2.0) / zlib License |
 | **Electron**、`ripgrep`、`Info-ZIP UnZip` | 分别以 `electron.hnp`、`rg.hnp`、`unzip.hnp` 形式提供运行时、工作区高速搜索与解压工具 | Electron (MIT) / ripgrep (MIT & Unlicense) / Info-ZIP License |

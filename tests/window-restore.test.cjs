@@ -5,7 +5,7 @@ const { join, basename, resolve } = require('node:path');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-const root = process.env.VSCODE_SOURCE || resolve(__dirname, '../../ohcodium-build/vscodium/vscode');
+const root = process.env.VSCODE_SOURCE || resolve(__dirname, '../../ohcodium-build/vscodium-1.143.17232/vscode');
 const ts = require(join(root, 'node_modules/typescript'));
 const file = join(root, 'src/vs/platform/windows/electron-main/windowsMainService.ts');
 const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);

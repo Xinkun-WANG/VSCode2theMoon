@@ -32,14 +32,14 @@ ZH_HANS_LANGUAGE_PACK_VSIX = (
     REPO_ROOT
     / "third_party"
     / "vsix"
-    / "MS-CEINTL.vscode-language-pack-zh-hans-1.121.0.vsix"
+    / "MS-CEINTL.vscode-language-pack-zh-hans-1.148.0.vsix"
 )
 
 NODE_MODULES_PATCH_PREFIXES = ("0013-", "0014-")
 HARMONY_TOOLS_FILES = ("package.json", "tool-manager.js")
-# product.json from the official VSCodium 1.121.03429 REH archive.
-VSCODIUM_SERVER_COMMIT = "824c4c46a288b839f13b24022655329c2aeb9f81"
-VSCODIUM_SERVER_RELEASE = "1.121.03429"
+# product.json from the official VSCodium 1.143.17232 REH archive.
+VSCODIUM_SERVER_COMMIT = "c072cf642cbbadabefa22f39c58cc902a8b7427f"
+VSCODIUM_SERVER_RELEASE = "1.143.17232"
 VSCODIUM_SERVER_DEFAULTS = {
     "remote.SSH.localServerDownload": "auto",
     "remote.SSH.serverBinaryName": "codium-server",

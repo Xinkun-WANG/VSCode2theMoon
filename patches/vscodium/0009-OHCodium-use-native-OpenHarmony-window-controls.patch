@@ -11,14 +11,9 @@ theme instead of the operating system color mode.
 
 Depends on:
   0001-OHCodium-add-OpenHarmony-platform-identification.patch
----
- .../theme/electron-main/themeMainServiceImpl.ts     | 7 ++++++-
- src/vs/platform/window/common/window.ts             | 4 ++--
- .../electron-browser/parts/titlebar/titlebarPart.ts  | 3 ++-
- 3 files changed, 10 insertions(+), 4 deletions(-)
 
 diff --git a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
-index 9e9258c0..b6289d01 100644
+index 0009eb3..9e79b9b 100644
 --- a/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
 +++ b/src/vs/platform/theme/electron-main/themeMainServiceImpl.ts
 @@ -6,7 +6,7 @@
@@ -43,20 +38,20 @@ index 9e9258c0..b6289d01 100644
  			electron.nativeTheme.themeSource = 'system'; // only with `system` we can detect the system color scheme
  		} else {
 diff --git a/src/vs/platform/window/common/window.ts b/src/vs/platform/window/common/window.ts
-index 29c28d21..7f9c9db5 100644
+index 5e35b84..12118a3 100644
 --- a/src/vs/platform/window/common/window.ts
 +++ b/src/vs/platform/window/common/window.ts
-@@ -6,7 +6,7 @@
- import { VSBuffer } from '../../../base/common/buffer.js';
+@@ -7,7 +7,7 @@ import { VSBuffer } from '../../../base/common/buffer.js';
  import { IStringDictionary } from '../../../base/common/collections.js';
+ import { AGENTS_AUTHORITY } from '../../../base/common/network.js';
  import { PerformanceMark } from '../../../base/common/performance.js';
--import { isMacintosh, isNative, isWeb } from '../../../base/common/platform.js';
-+import { isMacintosh, isNative, isOhos, isWeb } from '../../../base/common/platform.js';
+-import { isMacintosh, isNative, isTahoeOrNewer, isWeb } from '../../../base/common/platform.js';
++import { isMacintosh, isNative, isOhos, isTahoeOrNewer, isWeb } from '../../../base/common/platform.js';
  import { URI, UriComponents, UriDto } from '../../../base/common/uri.js';
  import { ISandboxConfiguration } from '../../../base/parts/sandbox/common/sandboxTypes.js';
  import { IConfigurationService } from '../../configuration/common/configuration.js';
-@@ -296,7 +296,7 @@ export function getWindowControlsStyle(configurationService: IConfigurationServi
- export const DEFAULT_CUSTOM_TITLEBAR_HEIGHT = 35; // includes space for command center
+@@ -393,7 +393,7 @@ export function getMacOSWindowControlsPosition(height: number, osVersion: string
+ }
  
  export function useWindowControlsOverlay(configurationService: IConfigurationService): boolean {
 -	if (isWeb) {
@@ -65,7 +60,7 @@ index 29c28d21..7f9c9db5 100644
  	}
  
 diff --git a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
-index 9fd23700..7aff1210 100644
+index 9fd2370..7aff121 100644
 --- a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
 +++ b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
 @@ -11,7 +11,7 @@ import { IConfigurationService, IConfigurationChangeEvent } from '../../../../pl
@@ -85,5 +80,3 @@ index 9fd23700..7aff1210 100644
  			!hasNativeTitlebar(this.configurationService) &&		// not for native title bars
  			!useWindowControlsOverlay(this.configurationService) &&	// not when controls are natively drawn
  			this.windowControlsContainer
--- 
-2.50.1

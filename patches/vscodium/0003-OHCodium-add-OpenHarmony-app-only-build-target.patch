@@ -5,14 +5,13 @@ Add an OpenHarmony ARM64 packaging target that emits only the Code OSS
 application layer under resources/app, excludes desktop-only native binaries
 and *.{js,css}.map sourcemaps, and copies resources/linux/code.png for window
 icon support.
----
 
 diff --git a/build/gulpfile.vscode.ts b/build/gulpfile.vscode.ts
-index 1cb3d7df..89fb4c6b 100644
+index bb81425..838afc6 100644
 --- a/build/gulpfile.vscode.ts
 +++ b/build/gulpfile.vscode.ts
-@@ -235,7 +235,7 @@ function computeChecksum(filename: string): string {
- 	return hash;
+@@ -108,7 +108,7 @@ function getFoundryLocalExcludeFilter(): string[] {
+ 	];
  }
  
 -function packageTask(platform: string, arch: string, sourceFolderName: string, destinationFolderName: string, _opts?: { stats?: boolean }) {
@@ -20,7 +19,7 @@ index 1cb3d7df..89fb4c6b 100644
  	const destination = path.join(path.dirname(root), destinationFolderName);
  	platform = platform || process.platform;
  
-@@ -402,6 +402,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -301,6 +301,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			const policyDest = gulp.src('.build/policies/linux/**', { base: '.build/policies/linux' })
  				.pipe(rename(f => f.dirname = `policies/${f.dirname}`));
  			all = es.merge(all, gulp.src('resources/linux/code.png', { base: '.' }), policyDest);
@@ -29,7 +28,7 @@ index 1cb3d7df..89fb4c6b 100644
  		} else if (platform === 'darwin') {
  			const shortcut = gulp.src('resources/darwin/bin/code.sh')
  				.pipe(replace('@@APPNAME@@', product.applicationName))
-@@ -433,15 +435,26 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -334,15 +336,26 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  		let result: NodeJS.ReadWriteStream = all
  			.pipe(util.skipDirectories())
  			.pipe(util.fixWin32DirectoryPermissions())
@@ -59,7 +58,7 @@ index 1cb3d7df..89fb4c6b 100644
  
  		if (platform === 'linux') {
  			result = es.merge(result, gulp.src('resources/completions/bash/code', { base: '.' })
-@@ -524,6 +537,12 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
+@@ -425,6 +438,12 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
  			productJsonFn: () => productJsonContents
  		});
  
@@ -72,7 +71,7 @@ index 1cb3d7df..89fb4c6b 100644
  		return result.pipe(vfs.dest(destination));
  	};
  	task.taskName = `package-${platform}-${arch}`;
-@@ -580,6 +599,7 @@ const BUILD_TARGETS = [
+@@ -527,6 +546,7 @@ const BUILD_TARGETS = [
  	{ platform: 'linux', arch: 'riscv64' },
  	{ platform: 'linux', arch: 'loong64' },
  	{ platform: 'linux', arch: 's390x' },

@@ -9,11 +9,11 @@ const { pipeline } = require('node:stream/promises');
 const { Readable, Writable } = require('node:stream');
 const { createGunzip } = require('node:zlib');
 
-// Official VSCodium 1.121.03429 assets, including when served by an HTTPS mirror.
-const release = '824c4c46a288b839f13b24022655329c2aeb9f81';
+// Official VSCodium 1.143.17232 assets, including when served by an HTTPS mirror.
+const release = 'c072cf642cbbadabefa22f39c58cc902a8b7427f';
 const assets = {
-    'linux-x64': [83274107, '9b27e6957f7cca9b52686eb9866db131e75d37d180ea5ba0f6cdf44b799f75d9'],
-    'linux-arm64': [80992859, '30713cc768ac2727731484d6fcc93b56a1cc0a102dc4c9bc92eff1d7c4d37282'],
+    'linux-x64': [89902243, '7ac6cec1343f2734be8ccf34bc8dbf5176e315295cec78ad34712f254d7f40ef'],
+    'linux-arm64': [87437958, 'd90ce444e4fdc995b087b163e6400a59bf0f522c98cb80ea60963db83ab0d355'],
 };
 
 function target(options, platform) {

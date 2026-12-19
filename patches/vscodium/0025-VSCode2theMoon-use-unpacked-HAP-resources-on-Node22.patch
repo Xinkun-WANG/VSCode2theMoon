@@ -1,0 +1,44 @@
+Subject: [PATCH] Resolve unpacked HAP resources and probe CommonJS hooks on Node 22
+
+diff --git a/src/bootstrap-esm.ts b/src/bootstrap-esm.ts
+index 555f006..24b23c5 100644
+--- a/src/bootstrap-esm.ts
++++ b/src/bootstrap-esm.ts
+@@ -201,7 +201,8 @@ function enableASARSupport(): void {
+ 	});
+ 
+ 	try {
+-		createRequire(import.meta.url).resolve('node:fs');
++		// Node 22 does not run resolve hooks for require.resolve('node:fs').
++		createRequire(import.meta.url)('node:fs');
+ 	} finally {
+ 		captureCommonJSConditions = false;
+ 	}
+diff --git a/src/vs/base/common/network.ts b/src/vs/base/common/network.ts
+index 5163aaa..52f0b4d 100644
+--- a/src/vs/base/common/network.ts
++++ b/src/vs/base/common/network.ts
+@@ -281,8 +281,8 @@ export type AppResourcePath = (
+ 
+ export const builtinExtensionsPath: AppResourcePath = 'vs/../../extensions';
+ export const nodeModulesPath: AppResourcePath = 'vs/../../node_modules';
+-export const nodeModulesAsarPath: AppResourcePath = 'vs/../../node_modules.asar';
+-export const nodeModulesAsarUnpackedPath: AppResourcePath = 'vs/../../node_modules.asar.unpacked';
++export const nodeModulesAsarPath: AppResourcePath = nodeModulesPath;
++export const nodeModulesAsarUnpackedPath: AppResourcePath = nodeModulesPath;
+ 
+ export const AGENTS_AUTHORITY = 'agents';
+ export const VSCODE_AUTHORITY = 'vscode-app';
+diff --git a/src/vs/workbench/contrib/terminalContrib/chatAgentTools/common/terminalSandboxService.ts b/src/vs/workbench/contrib/terminalContrib/chatAgentTools/common/terminalSandboxService.ts
+index a6fcc6e..586160a 100644
+--- a/src/vs/workbench/contrib/terminalContrib/chatAgentTools/common/terminalSandboxService.ts
++++ b/src/vs/workbench/contrib/terminalContrib/chatAgentTools/common/terminalSandboxService.ts
+@@ -182,7 +182,7 @@ export class TerminalSandboxService extends Disposable implements ITerminalSandb
+ 		const localAppRootUri = FileAccess.asFileUri('');
+ 		const localAppRoot = OS === OperatingSystem.Windows ? dirname(localAppRootUri.fsPath) : dirname(localAppRootUri.path);
+ 		const nativeEnv = this._environmentService as IEnvironmentService & { execPath?: string };
+-		const nativeModulesDir = this._environmentService.isBuilt ? 'node_modules.asar.unpacked' : 'node_modules';
++		const nativeModulesDir = 'node_modules';
+ 		return { appRoot: localAppRoot, execPath: nativeEnv.execPath, runAsNode: true, nativeModulesDir };
+ 	}
+ 
