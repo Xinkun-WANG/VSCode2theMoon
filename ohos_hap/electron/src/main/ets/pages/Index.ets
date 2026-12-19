@@ -3,48 +3,39 @@
 // found in the LICENSE file.
 
 import { WebWindow } from 'web_engine';
-import { KeyCode } from '@kit.InputKit';
 import CustomChildProcess from '../process/CustomChildProcess';
- 
-interface IStyleData {
-  backgroundColor: string,
-  opacity: number
-};
+import { KeyCode } from '@kit.InputKit';
+import LogUtil from 'web_engine/src/main/ets/utils/LogUtil';
+import { uiObserver } from '@kit.ArkUI';
+import { NativeContext } from 'web_engine/src/main/ets/interface/CommonInterface';
+import JsBindingUtils from 'web_engine/src/main/ets/utils/JsBindingUtils';
+import { ContextType } from 'web_engine/src/main/ets/common/Constants';
 
-interface IUpdateStyle {
-  registerUpdateStyleFunction: Function,
-  removeUpdateStyleFunction: Function
-};
+const TAG: string = 'Index';
 
 CustomChildProcess.toString();
 @Entry({ useSharedStorage: true })
 @Component
 struct Index {
-  @LocalStorageLink('updateStyle') updateStyle: IUpdateStyle = {
-    registerUpdateStyleFunction: (id: string, initStyle: IStyleData, func: (style: IStyleData) => void) => {},
-    removeUpdateStyleFunction: (id: string) => {}
-  };
-  @LocalStorageLink('xcomponentId') xcomponentId: string = '';
+  @LocalStorageLink('xcomponentId') xComponentId: string = '';
+  @LocalStorageProp('statusBarHeight') statusBarHeight: number = 0;
+  @State density: number = 0;
+  private nativeContext: NativeContext =
+    JsBindingUtils.getNativeContext(ContextType.kMainProcess);
 
-  private initStyle: IStyleData = {
-    backgroundColor: 'ffffffff',
-    opacity: 1
-  };
-
-  @State private backgroundColor_: string = `#${this.initStyle.backgroundColor}`;
-  @State private opacity_: number = this.initStyle.opacity;
-
-  aboutToAppear() {
-    // registerUpdateStyleFunction
-    this.updateStyle.registerUpdateStyleFunction(this.xcomponentId, this.initStyle, (style: IStyleData) => {
-      this.backgroundColor_ = `#${style.backgroundColor}`;
-      this.opacity_ = style.opacity;
+  aboutToAppear(): void {
+    uiObserver.on('densityUpdate', this.getUIContext(), (info: uiObserver.DensityInfo) => {
+      this.density = info.density;
     });
   }
 
-  aboutToDisappear() {
-    // removeUpdateStyleFunction
-    this.updateStyle.removeUpdateStyleFunction(this.xcomponentId);
+  aboutToDisappear(): void {
+    uiObserver.off('densityUpdate', this.getUIContext());
+  }
+
+  onBackPress(): boolean {
+    this.nativeContext.OnBackToLastPage(this.xComponentId);
+    return true;
   }
 
   build() {
@@ -57,9 +48,14 @@ struct Index {
         }
       }
     })
-    .backgroundColor(this.backgroundColor_)
-    .opacity(this.opacity_)
     .width('100%')
     .height('100%')
+    .padding({
+      top: this.getStatusBarHeight(),
+    })
+  }
+  getStatusBarHeight(): number {
+    LogUtil.info(TAG, 'Avoidance function, statusBarHeight:' + this.statusBarHeight + ',density:' + this.density);
+    return this.getUIContext().px2vp(this.statusBarHeight);
   }
 }

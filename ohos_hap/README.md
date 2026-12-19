@@ -8,10 +8,10 @@
 
 ## 空包边界
 
-- 已包含：`electron` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、VSCode2theMoon 品牌图标。
+- 已包含：`electron`、`account_quick_login` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、VSCode2theMoon 品牌图标。
 - 已包含四个私有 HNP：`electron.hnp`、`rg.hnp`、`unzip.hnp` 和 `openssh.hnp`。
 - 未包含：VSCodium 的 `resources/app`、可选的大型 `development-tools.hnp`（可用 `../scripts/package-development-tools.py` 按需构建）。
-- 源码补丁位于 `../patches/vscodium/`（`0001`–`0022`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
+- 源码补丁位于 `../patches/vscodium/`（`0001`–`0025`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
 
 ## 注入 VSCodium
 
@@ -20,7 +20,7 @@
 1. 克隆本仓库并通过 Git LFS 拉取完整 HAP 运行资源。
 2. 拉取指定版本的 VSCodium，并运行 `prepare_vscode.sh` 生成 Code OSS 源码树。
 3. 按编号顺序应用 `../patches/vscodium/` 中经过社区版审查的 OpenHarmony 补丁。
-4. 编译 `vscode-openharmony-arm64-min` 或对应的非 min 调试目标。
+4. 按主教程第 8 节使用 esbuild 编译工作台和 Git 扩展，再运行 `package-workbench.py`。
 5. 把编译产物中的 `resources/app` 注入本空包。
 6. 确认应用树使用本空包携带的 HNP 路径和 ARM64 原生模块，再构建、签名和部署 HAP。
 
@@ -45,7 +45,7 @@ web_engine/src/main/resources/resfile/resources/app/node_modules/
 
 | HNP | 设备入口 | 用途 |
 | --- | --- | --- |
-| `electron.hnp` | `/data/app/electron.org/electron_1.0/bin/electron/electron` | Electron 启动器和运行资源 |
+| `electron.hnp` | `/data/app/electron.org/electron_1.1/bin/electron/electron` | Electron 启动器和运行资源 |
 | `rg.hnp` | `/data/app/bin/rg` | 工作区搜索 |
 | `unzip.hnp` | `/data/app/bin/unzip` | 远程开发服务端解压 |
 | `openssh.hnp` | `/data/app/bin/ssh` | Remote-SSH 客户端（使用容器签名） |
@@ -63,7 +63,7 @@ web_engine/src/main/resources/resfile/resources/app/node_modules/
 devecocli build --product default --build-mode debug
 ```
 
-注意：`electron` 与 `web_engine` 的 `build-profile.json5` 已关闭 ArkGuard 混淆（`ruleOptions.enable: false`），请勿重新开启属性/导出混淆，否则会重命名 `WebAbilityStage` / `OnAbilityStartedCB` 等 NAPI 桥接符号导致启动闪退；如需打包发布产物，建议继续使用 `debug` 模式构建并配合 `../scripts/hnp-postprocess.py` 后处理，再检查签名、ACL 权限、HNP 版本以及所有 OpenHarmony 原生模块的 ABI。
+注意：`electron` 与 `web_engine` 的 `build-profile.json5` 已关闭 ArkGuard 混淆（`ruleOptions.enable: false`），请勿重新开启属性/导出混淆，否则会重命名 `WebAbilityStage` / `OnContentLoaded` 等 NAPI 桥接符号导致启动闪退；如需打包发布产物，建议继续使用 `debug` 模式构建并配合 `../scripts/hnp-postprocess.py` 后处理，再检查签名、ACL 权限、HNP 版本以及所有 OpenHarmony 原生模块的 ABI。
 
 ## Git 仓库边界
 

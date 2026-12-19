@@ -2,9 +2,9 @@
 
 **VSCode2theMoon**（包名 `com.xinkun.vscode2themoon`）是基于 **MKCode / OHCodium** 与 **VSCodium** 的 HarmonyOS / OpenHarmony PC 代码编辑器移植。本仓库采用“HAP 外壳 + 原子补丁 + 辅助脚本 + 内置扩展源”的方式组织：克隆仓库并拉取 Git LFS 运行时资源后，任何人都可以按本文步骤在一台 x86_64 Linux 主机上完整复现编译与 HAP 打包。
 
-> 当前开发基线为 VSCodium `1.143.17232`（Code OSS `1.143.1`），对应发行版本 `1.143.1-h1.1.000`（`versionCode: 1000020`）。补丁按该版本制作，不保证可直接用于其他版本。
+> 当前开发基线为 VSCodium `1.143.17232`（Code OSS `1.143.1`），对应发行版本 `1.143.1-h1.2.000`（`versionCode: 1000021`）。补丁按该版本制作，不保证可直接用于其他版本。
 
-默认启用新版工作台圆角布局（`workbench.experimental.modernUI`）和 `vscode-modern-icons` 文件图标，保留显式设置。新版内置 Dark 2026、Light 2026 主题。鸿蒙 Electron 仍为 37.2.0，内嵌 Node 为 22.17.0。回退源码的本地标签为 `v1.121.0-h1.0.017`。SSH 首次连接可能需要安装新版 VSCodium Server。
+默认启用新版工作台圆角布局（`workbench.experimental.modernUI`）和 `vscode-modern-icons` 文件图标，保留显式设置。新版内置 Dark 2026、Light 2026 主题。本分支采用 [CPF-Electron 40 正式发行包](https://gitcode.com/CPF-Electron/Electron/releases/tag/v40.0.1)，沿用同一版本的 VSCodium Server。旧版实机验证记录与回退说明见 [Electron 37 稳定版](docs/electron37-build.md)。
 
 ## 1. 仓库内容与边界
 
@@ -31,17 +31,17 @@
 
 | 组件 | 版本 |
 | --- | --- |
-| VSCode2theMoon | `1.143.1-h1.1.000` (`versionCode: 1000020`) |
+| VSCode2theMoon | `1.143.1-h1.2.000` (`versionCode: 1000021`) |
 | Bundle Name | `com.xinkun.vscode2themoon` |
 | VSCodium | `1.143.17232` |
 | VSCodium commit | `ca7f7b44b5e5c3faa663f6cdc043998f71936653` |
 | Code OSS | `1.143.1` |
 | Code OSS commit | `e646868227c3e3a9e3f24277c8c7220be42c0be7` |
 | Node.js | `22.22.1` |
-| Electron 运行时 | `37.2.0` |
-| Node module ABI | `136` |
+| Electron 运行时 | `40.1.0`（Electron-OH `v40.0.1`） |
+| 运行时 Node.js / Chromium | `24.11.1` / `144.0.7559.76` |
 | 设备架构 | OpenHarmony ARM64 |
-| HAP target SDK | HarmonyOS `6.0.0(20)` |
+| HAP 最低及目标 SDK | HarmonyOS `6.0.0(20)` |
 
 ## 2. 构建模型
 
@@ -149,7 +149,7 @@ node --version   # 必须输出 v22.22.1
 
 ## 5. 配置 HarmonyOS 命令行工具
 
-安装包含 HarmonyOS SDK `6.0.0(20)` 的 HarmonyOS Command Line Tools，并设置环境变量：
+本次构建使用 HarmonyOS Command Line Tools 6.0.1.251（SDK 6.0.1.112，API 21，Hvigor 6.21.1）。设置环境变量：
 
 ```bash
 export DEVECO_CLI_CLT_PATH=/opt/harmonyos/command-line-tools
@@ -261,6 +261,7 @@ python3 -m unittest discover -s tests -v
 node --test third_party/harmony-tools/test/tool-manager.test.js
 node tests/bootstrap-node22.test.cjs
 node tests/window-restore.test.cjs
+node tests/optional-platform-apis.test.cjs
 node tests/remote-ssh.test.cjs
 ```
 
@@ -268,17 +269,23 @@ node tests/remote-ssh.test.cjs
 
 ## 10. 构建、后处理与签名 HAP
 
+### Electron 40 运行资源
+
+仓库通过 Git LFS 保存实际运行文件。上游附件为 `v40.0.1.20261028.2-release.zip`，SHA-256 为 `5268fe3c994ec2ce48a999fd6b5029d9cb0e409b07c0395e2a6072e50cb3e1ac`。仅使用其中的 `libelectron/ohos_hap`，不需要 `lib.unstripped`。应用使用配套的 libelectron、libadapter、libffmpeg、Chromium 资源、ArkTS 桥接与本地 account_quick_login 模块。沿用原工程的 libc++_shared 和 Node-API 插件。
+
+已提交的 electron.hnp 与 resfile 同源。更换运行资源后在仓库根运行 `python3 scripts/package-electron-hnp.py`，再按下面步骤编译。检查 electron 模块的 `electron_exec_path_ohos` 与私有 HNP 版本一致。较新系统的窗口图标、亮度查询、托盘提示、后台运行锁和直接打印接口由 OptionalPlatformApis.ts 按设备能力调用，缺少直接打印时回到系统 PDF 打印对话框。
+
 ### 10.1 使用 Hvigor / DevEco CLI 编译未签名（或调试）HAP
 
 先使用 `ohpm` 安装工程依赖，再构建 `electron` 模块：
 
 ```bash
 cd "$HAP_ROOT"
-ohpm install --all
+ohpm install
 hvigorw assembleHap --mode module -p module=electron@default -p product=default -p buildMode=debug --no-daemon
 ```
 
-> 若使用 `devecocli`，也可以参考 `devecocli signature generate` + `devecocli build --product default --build-mode debug`。注意：`ohos_hap/{electron,web_engine}/build-profile.json5` 已显式关闭 ArkGuard 混淆（`enable: false`），避免误混淆 `WebAbilityStage` / `OnAbilityStartedCB` / `runBrowser` 等原生 NAPI 桥接入口导致启动闪退。
+> 若使用 `devecocli`，也可以参考 `devecocli signature generate` + `devecocli build --product default --build-mode debug`。注意：`ohos_hap/{electron,web_engine}/build-profile.json5` 已显式关闭 ArkGuard 混淆（`enable: false`），避免误混淆 `WebAbilityStage` / `OnContentLoaded` / `runBrowser` 等原生 NAPI 桥接入口导致启动闪退。
 
 未签名产物默认位于：
 

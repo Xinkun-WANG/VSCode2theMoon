@@ -32,24 +32,63 @@ import CustomChildProcess from '../process/CustomChildProcess';
 import { KeyCode } from '@kit.InputKit';
 import { uiObserver } from '@kit.ArkUI';
 import LogUtil from 'web_engine/src/main/ets/utils/LogUtil';
+import { NativeContext } from 'web_engine/src/main/ets/interface/CommonInterface';
+import JsBindingUtils from 'web_engine/src/main/ets/utils/JsBindingUtils';
+import { ContextType } from 'web_engine/src/main/ets/common/Constants';
 
 const TAG: string = 'NodeHandleWindow';
+
+interface IStyleData {
+  backgroundColor: string,
+  opacity: number
+};
+
+interface IUpdateStyle {
+  registerUpdateStyleFunction: Function,
+  removeUpdateStyleFunction: Function
+};
 
 CustomChildProcess.toString();
 @Entry({ useSharedStorage: true })
 @Component
 struct NodeHandleWindow {
+  @LocalStorageLink('updateStyle') updateStyle: IUpdateStyle = {
+    registerUpdateStyleFunction: (id: string, initStyle: IStyleData,
+      func: (style: IStyleData) => void) => {},
+    removeUpdateStyleFunction: (id: string) => {}
+  };
+  @LocalStorageLink('xcomponentId') xComponentId: string = '';
   @LocalStorageProp('statusBarHeight') statusBarHeight: number = 0;
   @State density: number = 0;
+  private nativeContext: NativeContext =
+    JsBindingUtils.getNativeContext(ContextType.kMainProcess);
+  private initStyle: IStyleData = {
+    backgroundColor: 'ffffffff',
+    opacity: 1
+  };
+
+  @State private backgroundColor_: string = `#${this.initStyle.backgroundColor}`;
+  @State private opacity_: number = this.initStyle.opacity;
 
   aboutToAppear(): void {
+    this.updateStyle.registerUpdateStyleFunction(
+      this.xComponentId, this.initStyle, (style: IStyleData) => {
+        this.backgroundColor_ = `#${style.backgroundColor}`;
+        this.opacity_ = style.opacity;
+      });
     uiObserver.on('densityUpdate', this.getUIContext(), (info: uiObserver.DensityInfo) => {
       this.density = info.density;
     });
   }
 
   aboutToDisappear(): void {
+    this.updateStyle.removeUpdateStyleFunction(this.xComponentId);
     uiObserver.off('densityUpdate', this.getUIContext());
+  }
+
+  onBackPress(): boolean {
+    this.nativeContext.OnBackToLastPage(this.xComponentId);
+    return true;
   }
 
   build() {
@@ -62,6 +101,8 @@ struct NodeHandleWindow {
         }
       }
     })
+    .backgroundColor(this.backgroundColor_)
+    .opacity(this.opacity_)
     .width('100%')
     .height('100%')
     .padding({

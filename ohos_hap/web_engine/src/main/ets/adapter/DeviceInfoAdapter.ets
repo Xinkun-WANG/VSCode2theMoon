@@ -16,12 +16,12 @@ const TAG: string = 'DeviceInfoAdapter';
 @injectable()
 export class DeviceInfoAdapter {
   private isRegisterDeviceModeChange: boolean = false;
-  private nativeContext: NativeContext =
+  private  nativeContext: NativeContext =
     JsBindingUtils.getNativeContext(ContextType.kMainProcess);
   private deviceMode: DeviceMode = DeviceMode.kPcMode;
   private abilityManager: AbilityManager = Inject.get(AbilityManager);
 
-  public registerDeviceModeChange(context: Context): void {
+  public registerDeviceModeChange(context: Context) : void {
     if (this.isRegisterDeviceModeChange) {
       return;
     }
@@ -44,7 +44,7 @@ export class DeviceInfoAdapter {
     this.isRegisterDeviceModeChange = true;
   }
 
-  private updateWindowDeviceModeSwitch(context: Context): void {
+  private updateWindowDeviceModeSwitch(context: Context) : void {
     try {
       this.updateDeviceMode(this.getDeviceModeFromSystem(context));
 
@@ -63,7 +63,7 @@ export class DeviceInfoAdapter {
     }
   }
 
-  private getDeviceModeFromSystem(context: Context): DeviceMode {
+  private getDeviceModeFromSystem(context: Context) : DeviceMode {
     let value = settings.getValueSync(context, 'window_pcmode_switch_status', 'false',
       settings.domainName.USER_PROPERTY);
     LogUtil.info(TAG, 'Get devicemode from system window_pcmode_switch_status, ' +
@@ -73,7 +73,7 @@ export class DeviceInfoAdapter {
     return newDeviceMode;
   }
 
-  private updateDeviceMode(newDeviceMode: DeviceMode): void {
+  private updateDeviceMode(newDeviceMode: DeviceMode) : void {
     if (this.deviceMode === newDeviceMode) {
       return;
     }
@@ -81,15 +81,16 @@ export class DeviceInfoAdapter {
     this.nativeContext.UpdateWindowDeviceModeSwitchCB(newDeviceMode);
   }
 
-  public isPcMode(): boolean {
+  public isPcMode() : boolean {
     return this.deviceMode === DeviceMode.kPcMode;
   }
 
-  public isNormalWindowMode(): boolean {
+  public isNormalWindowMode() : boolean {
     return this.deviceMode === DeviceMode.kNormalWindowMode;
   }
 
-  public isFreeWindowsMode(): boolean {
+  public isFreeWindowsMode() : boolean {
     return this.deviceMode === DeviceMode.kFreeWindowsMode;
   }
+
 }

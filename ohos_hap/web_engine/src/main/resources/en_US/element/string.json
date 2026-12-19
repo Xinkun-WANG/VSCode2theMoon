@@ -119,6 +119,22 @@
     {
       "name": "installation_not_supported",
       "value": "Installation of this format file is not supported"
+    },
+    {
+      "name": "reason",
+      "value": "Geolocation requires user_grant permission"
+    },
+    {
+      "name": "reason_print",
+      "value": "Print requires user_grant permission"
+    },
+    {
+      "name": "distributed_datasync",
+      "value": "distributed_datasync requires user_grant permission"
+    },
+    {
+      "name": "add_failed_tip",
+      "value": "Add failed"
     }
   ]
 }

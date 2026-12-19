@@ -36,11 +36,25 @@
     "pages": "$profile:main_pages",
     "metadata": [
       {
+        "name": "electron_exec_path_ohos",
+        "value": "/data/app/electron.org/electron_1.1/bin/electron/electron"
+      },
+      {
         "name": "client_id",
         "value": ""
       }
     ],
     "abilities": [
+      {
+        "name": "HideKeeperAbility",
+        "srcEntry": "./ets/entryability/HideKeeperAbility.ets",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "launchType": "singleton",
+        "excludeFromMissions": true,
+        "removeMissionAfterTerminate": true,
+        "exported": false
+      },
       {
         "name": "EntryAbility",
         "srcEntry": "./ets/entryability/EntryAbility.ets",

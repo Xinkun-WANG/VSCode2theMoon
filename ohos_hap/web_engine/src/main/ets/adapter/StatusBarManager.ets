@@ -8,10 +8,12 @@ import { JSON } from '@kit.ArkTS';
 import { statusBarManager } from '@kit.StatusBarExtensionKit';
 
 import { BaseAdapter } from '../common/BaseAdapter';
+import { updateHoverTips } from '../utils/OptionalPlatformApis';
 import LogUtil from '../utils/LogUtil';
 import LogMethod from '../common/LogDecorator';
 import emitter from '@ohos.events.emitter';
 import { ContextAdapter } from './ContextAdapter';
+import { deviceInfo } from '@kit.BasicServicesKit';
 
 const TAG: string = 'statusBar';
 const TRAY_IMAGE_EDITABLE: boolean = false;
@@ -41,7 +43,6 @@ interface MenuRawData {
 
 @injectable()
 export class StatusBarManagerAdapter extends BaseAdapter {
-  private TOOLTIPS: string = '';
   private TITLE: string = '';
   private isCreated: boolean = false;
   private quickOperationHeight: number = 100;
@@ -122,7 +123,16 @@ async SetImage(
 
   @LogMethod
   SetToolTips(tooltips: string) {
-    this.TOOLTIPS = tooltips;
+    try {
+      if (deviceInfo.sdkApiVersion >= 22) {
+        const context = this.ctxAdapter.getActiveContext();
+        if (context) {
+          updateHoverTips(context, tooltips);
+        }
+      }
+    } catch (error) {
+      LogUtil.error(TAG, `updateStatusBarHoverTips failed. error code: ${error.code}, error message: ${error.message}`);
+    }
   }
 
   @LogMethod
@@ -130,9 +140,12 @@ async SetImage(
     LogUtil.debug(TAG, `JS SetContextMenu:: ${menu_model}`);
     try {
       let menu_json: MenuRawData[] = JSON.parse(menu_model) as MenuRawData[];
+      menu_json.map((item: MenuRawData) => {
+        if (item.visible === false)
+          menu_json.splice(menu_json.indexOf(item), 1);
+      });
       const items: statusBarManager.StatusBarMenuItem[] = this.transformJsonToMenus(menu_json);
-      const modified_items: statusBarManager.StatusBarMenuItem[] = this.processData(items) as statusBarManager.StatusBarMenuItem[];
-      const menus: statusBarManager.StatusBarGroupMenu[] = [modified_items];
+      const menus: statusBarManager.StatusBarGroupMenu[] = this.processData(items) as statusBarManager.StatusBarGroupMenu[];
       try {
         statusBarManager.updateStatusBarMenu(this.ctxAdapter.getActiveContext(), menus, () => {onCompleted && onCompleted(true)});
       } catch (err){
@@ -167,23 +180,35 @@ async SetImage(
     }
   }
 
-  private recurse(items: MenuItem[] | undefined, isTopLevel: boolean = true): undefined | MenuItem[] {
+  private recurse(items: MenuItem[] | undefined, isTopLevel: boolean = true): undefined | statusBarManager.StatusBarGroupMenu[] {
     if (items === undefined) {
-      return items;
+      return undefined;
     }
+    let menus: statusBarManager.StatusBarGroupMenu[] = [];
+    let itemArray: MenuItem[] = [];
     items.map((item: MenuItem) => {
       if (!isTopLevel) {
         item.subTitle = item.title;
         item.title = undefined;
+      } else {
+        if (item.menuAction?.menuCode === '-1') {
+          menus.push(itemArray as statusBarManager.StatusBarMenuItem[]);
+          itemArray = [];
+        } else {
+          itemArray.push(item);
+        }
       }
       this.recurse(item.subMenu, false);
     });
-    return items;
+    if (itemArray.length > 0) {
+      menus.push(itemArray as statusBarManager.StatusBarMenuItem[]);
+    }
+    return menus;
   }
 
-  private processData(rawData: statusBarManager.StatusBarMenuItem[]) : MenuItem[] {
-    let modifiedData: MenuItem[]  = JSON.parse(JSON.stringify(rawData)) as MenuItem[];
-    return this.recurse(modifiedData) as MenuItem[];
+  private processData(rawData: statusBarManager.StatusBarMenuItem[]) : statusBarManager.StatusBarGroupMenu[] {
+    let modifiedData: MenuItem[] = JSON.parse(JSON.stringify(rawData)) as MenuItem[];
+    return this.recurse(modifiedData) as statusBarManager.StatusBarGroupMenu[];
   }
 
 

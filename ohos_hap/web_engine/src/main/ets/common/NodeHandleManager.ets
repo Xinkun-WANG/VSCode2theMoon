@@ -26,36 +26,36 @@
  * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
- 
+
 import { injectable } from "inversify";
 import { NodeContent } from "@kit.ArkUI";
- 
+
 const TAG: string = 'NodeHandleManager';
- 
+
 @injectable()
 export class NodeHandleManager {
   private nodeContentStorage: Map<string, NodeContent> = new Map<string, NodeContent>();
   private static instance: NodeHandleManager | undefined = undefined;
- 
+
   public static getInstance(): NodeHandleManager {
     if (!NodeHandleManager.instance) {
       NodeHandleManager.instance = new NodeHandleManager();
     }
     return NodeHandleManager.instance;
   }
- 
+
   public addNodeContent(id: string, nodeContent: NodeContent) {
     if(this.nodeContentStorage.get(id)) {
       return;
     }
- 
+
     this.nodeContentStorage.set(id, nodeContent);
   }
- 
+
   public removeNodeContent(id: string) {
     this.nodeContentStorage.delete(id);
   }
- 
+
   public getNodeContent(id: string): NodeContent | undefined {
     let nodeContent = this.nodeContentStorage.get(id);
     if (nodeContent) {

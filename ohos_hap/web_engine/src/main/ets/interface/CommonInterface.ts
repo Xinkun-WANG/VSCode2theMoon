@@ -8,19 +8,41 @@ import type GestureEvent from '@ohos.multimodalInput.gestureEvent';
 import type ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import type common from '@ohos.app.ability.common';
 import type window from '@ohos.window';
+import print from '@ohos.print';
+import { NodeContent } from '@kit.ArkUI';
 
 export interface ILoginInfo {
   status: boolean;
+  resultSchemaVersion?: number;
   authCode: string;
   unionId: string;
   openId: string;
   idToken: string;
   anonymousPhone: string;
+  errorCode?: string;
+  errorMessage?: string;
+  providerData?: ILoginProviderData;
+}
+
+// Account Kit owns this payload. The bridge serializes the complete object,
+// so optional business fields can evolve without changing native code.
+export interface ILoginProviderData {
+  provider: string;
+  resultVersion: number;
+  capabilityVersion?: string;
 }
 
 export interface ILogin {
   loginCallbackFunc: (loginInfo: ILoginInfo) => void;
-};
+  accountUeaStateCallbackFunc: (active: boolean) => void;
+  ownerWindowId: number;
+}
+
+export class PowerMonitor {
+  OnSuspend: () => void;
+  OnResume: () => void;
+  OnPowerStateChanged: () => void;
+}
 
 export interface WindowBound {
   left: number;
@@ -44,6 +66,8 @@ export interface CommandParameter {
   url?: string;
   user_data?: string;
   is_sync?: boolean;
+  is_webapp?: boolean;
+  widget_id?: string;
 }
 
 export interface CommandResult {
@@ -62,9 +86,8 @@ export interface WinLimits {
 export interface NativeContext {
   runBrowser: (vec_args: string[]) => void;
   BrowserDestroyed: () => boolean;
-  runOtherProcessType: (processType: number) => void;
+  runArkProcess: (entryParams: string, fdsFrom: number[], fdsTo: number[]) => void;
   registerLifecycle: () => void;
-  openFile: (filePath: string) => void;
   readImageFromReceiver: (receiver: image.ImageReceiver) => image.Image;
   JSBind: JSBind;
   OnPanEventCB: (action: number, id: string, event: GestureEvent) => void;
@@ -95,12 +118,21 @@ export interface NativeContext {
   OnNotificationButtonClickCallback: (id: number, buttonIndex) => void;
   OnAvailableAreaChangeCallback: (availableArea: WindowBound, displayId: number) => void;
   OnDisplayChangeCallback: (even: string, id: number) => void;
+  OnFoldStatusInit: (status: number) => void;
+  OnFoldStatusChangeCallback: (status: number) => void;
+  PowerMonitor: PowerMonitor;
   ExecuteCommand: (id: number, param: CommandParameter) => CommandResult;
   GetBrowserCloseResponse: (id: number) => BrowserCloseResponse;
+  GetSavedContinueData: () => string;
+  SetPendingContinueData: (data: string) => void;
+  SetPendingContinueFile: (fileInfo: string) => void;
+  GetAppCloseResponse: () => BrowserCloseResponse;
+  GetTrayExitResponse: () => TrayExitResponse;
   RegisterWindowEventFilter: (origin_window_id: number) => void;
   ClearWindowEventFilter: (origin_window_id: number) => void;
   OnCaptionButtonRectChange: (id: string, event: CaptionButtonRect) => void;
   UpdateWindowDeviceModeSwitchCB: (mode: DeviceMode) => void;
+  UpdateDisplayBrightnessCB: (display_brightness: string) => void;
   SetSystemWindowLimits: (windowLimits: WinLimits) => void;
   OnDeviceModeChange: (id: string, event: ChangeEventType, status: window.WindowStatusType) => void;
   OnWindowDisplayIdChange: (id: string, displayId: number) => void;
@@ -109,6 +141,18 @@ export interface NativeContext {
   OnAvoidAreaChangeCallback: (statusBarHeight: number) => void;
   OnBackToLastPage: (id: string) => void;
   GetLastActiveWidgetId: () => number;
+  OnSharedDataReceived: (sharedDataJson: string) => void;
+  ShouldDisableJit: () => boolean;
+  GetDevCommandLines: () => string[];
+
+  // NodeWindowManager
+  AcquireUniqueId: () => number;
+  OnAbilityCreated: (abilityId: string) => void;
+  OnAbilityDestroyed: (abilityId: string) => void;
+  OnWindowCreated: (abilityId: string, originWindowId: number, originWindowName: string, windowIndex: string, windowType: AdapterType) => void;
+  OnWindowClosed: (abilityId: string, originWindowId: number) => void;
+  OnContentLoaded: (abilityId: string, originWindowId: number, widgetId: string, nodeContent: NodeContent) => void;
+  OnContentUnloaded: (abilityId: string, originWindowId: number, widgetId: string) => void;
 }
 
 export interface IParams {
@@ -170,6 +214,22 @@ export interface NotificationAdapterImage {
 export interface NotificationAdapterButton {
   title: string;
   buttonIndex: number;
+}
+
+export interface OcrAdapterImage {
+  width: number;
+  height: number;
+  buff: ArrayBuffer;
+}
+
+export interface PixelPoint {
+  x: number;
+  y: number;
+}
+
+export interface TextWord {
+  value: string;
+  cornerPoints: Array<PixelPoint>;
 }
 
 export interface NotificationAdapterRequest {
@@ -246,15 +306,13 @@ export interface AdvertisingParam {
   scan_response_data: Map<number, Uint8Array>;
 }
 
-// see the file
-// src/ohos/adapter/common/constants.h
-// The enumeration order should be kept the same
-export enum WindowType {
-  INVALID = -1,
-
-  MAIN_WINDOW = 0,
-  SUB_WINDOW,
-  FLOAT_WINDOW
+export interface BatteryInfo {
+  batterySOC: number,
+  chargingStatus: number,
+  isBatteryPresent: boolean,
+  estimatedRemainingChargeTime: number,
+  nowCurrent: number,
+  remainingEnergy: number
 }
 
 export enum WindowStatus{
@@ -267,25 +325,20 @@ export enum WindowStatus{
 }
 
 export interface NewWindowParam {
-  parent_id: string,
+  parent_id: string
   window_id: string,
-  bounds: WindowBound,
+  bounds: WindowBound
   init_color_argb: string,
   hide_title_bar: boolean,
   use_dark_mode: boolean,
-  show: boolean,
-  minimizable: boolean,
-  maximizable: boolean,
-  closable: boolean,
-  always_on_top: boolean,
-  resizable: boolean,
-  is_modal: boolean,
-  is_panel: boolean,
-  is_stateless: boolean,
-  display_id: number,
+  caption_button_visible: boolean,
+  focusable: boolean,
+  focus_on_show?: boolean,
   ability_type: AbilityType,
   app_id: string,
-  caption_button_visible: boolean,
+  status: WindowStatus,
+  window_limit: WinLimits,
+  display_id: number
 }
 
 export interface ISubWindowInfo {
@@ -295,11 +348,26 @@ export interface ISubWindowInfo {
   localStorage: LocalStorage,
 }
 
+export interface DesktopShortcut {
+  shortcutId: string;
+  label: string;
+  foregroundIconPath: string;
+  backgroundIconPath: string;
+  openAsWindow: boolean;
+}
+
 export interface SelectFileDialogParams {
   multi_files: boolean,
   extensions: Array<Array<string>>,
   descriptions: Array<string>,
   include_all_files: boolean
+}
+
+export interface IWebAppInfo {
+  openAsWindow: boolean;
+  label: string;
+  icon: string;
+  appId: string;
 }
 
 export interface SaveAsDialogParams {
@@ -316,6 +384,33 @@ export interface PointCoordinate {
   displayId: number,
 }
 
+export interface PrintPageSize {
+  id: string,
+  name: string,
+  width: number,
+  height: number
+}
+
+export interface PrintJobData {
+  printerId: string,
+  jobName: string,
+  copyNumber: number,
+  isLandscape: boolean,
+  colorMode: print.PrintColorMode,
+  duplexMode: print.PrintDuplexMode,
+  pageSize: PrintPageSize,
+  jobId: string,
+  binaryData: ArrayBuffer,
+  printQuality: print.PrintQuality,
+  mediaType: string,
+  isBorderless: boolean,
+  isAutoRotate: boolean,
+  isReverse: boolean,
+  isCollate: boolean,
+  isSequential: boolean,
+  options: string
+}
+
 export enum BrowserCloseResponse {
   kUndetermined,
   kClosingContinue,
@@ -323,6 +418,12 @@ export enum BrowserCloseResponse {
   kClosed,
   kCloseCancelled,
   kClosedAnyway,
+}
+
+export enum TrayExitResponse {
+  kUndetermined,
+  kPrevented,
+  kAllowed,
 }
 
 export enum DeviceMode {
@@ -347,10 +448,9 @@ export const kAbilityMap = new Map<AbilityType, string>([
   [AbilityType.kStatelessAbility, 'StatelessAbility'],
   [AbilityType.kTaskManagerAbility, 'TaskManagerAbility']
 ])
-// Electron
-export interface WindowPreferences {
-  hideTitleBar: boolean,
-  minimizable: boolean,
-  maximizable: boolean,
-  closable: boolean,
+
+export enum AdapterType {
+  kAppWindow = 0,
+  kSubWindow,
+  kSystemFloatingWindow,
 }

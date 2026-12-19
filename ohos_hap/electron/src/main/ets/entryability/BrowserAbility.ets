@@ -18,8 +18,8 @@ export default class BrowserAbility extends WebAbility {
     super.onCreate(want, launchParam);
   }
 
-  onDestroy() {
-    super.onDestroy();
+  async onDestroy(): Promise<void> {
+    await super.onDestroy();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage) {

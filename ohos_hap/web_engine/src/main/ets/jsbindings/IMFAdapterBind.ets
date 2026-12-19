@@ -34,7 +34,7 @@ function updateAttribute(inputAttributeIMF: IMFAdapterInputAttribute) {
 function offListenIME() {
   implIMFAdapter().offListenIME();
 }
- 
+
 function showTextInput(requestKeyboardReason: number) {
   implIMFAdapter().showTextInput(requestKeyboardReason);
 }

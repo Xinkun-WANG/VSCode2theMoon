@@ -6,22 +6,20 @@ import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { ChangeEventType } from '../interface/CommonInterface';
 
-import { WindowPreferences } from './CommonInterface';
-
 export interface WebProxy {
   getWindowStage: () => window.WindowStage | undefined;
-  updateAvoidAreaStatus: (isFullScreen: boolean) => void;
-  setDeviceModeChangeEvent: (deviceModeChangeEvent: ChangeEventType | undefined) => void;
   getWindow: () => window.Window | undefined;
   getWindowContext: () => common.Context | undefined;
+  getAbilityId: () => string;
   getWindowId: () => string;
+  closeWindow: () => void;
+  hideWindow: () => void;
   setWindowTitle: (title:string) => void;
-  createSubWindow: (name: string) => Promise<window.Window>;
+  createSubWindow: (name: string, decorEnabled?: boolean) => Promise<window.Window>;
   getOriginWindowId: () => number;
   isUIAbility: () => boolean;
-  // Electron
-  getWindowPreferences: () => WindowPreferences;
-  setWindowPreferences: (preferences: WindowPreferences) => void;
+  updateAvoidAreaStatus: (isFullScreen: boolean) => void;
+  setDeviceModeChangeEvent: (deviceModeChangeEvent: ChangeEventType | undefined) => void;
 };
 
 export class FakeWebProxy implements WebProxy {
@@ -41,34 +39,31 @@ export class FakeWebProxy implements WebProxy {
     return '';
   }
 
-  getOriginWindowId(): number {
-    return -1;
-  }
+  closeWindow() {}
+
+  hideWindow() {}
 
   setWindowTitle(title:string) {}
 
-  updateAvoidAreaStatus(isFullScreen: boolean) {}
-
-  setDeviceModeChangeEvent(deviceModeChangeEvent: ChangeEventType | undefined) {}
-
-  createSubWindow(name: string): Promise<window.Window> {
+  createSubWindow(name: string, decorEnabled?: boolean): Promise<window.Window> {
     return new Promise<window.Window>((resolve, reject) => {
       reject('fake window.')
     });
+  }
+
+  getOriginWindowId(): number {
+    return -1;
   }
 
   isUIAbility(): boolean {
     return true;
   }
 
-  getWindowPreferences(): WindowPreferences {
-    return {
-      hideTitleBar: true,
-      maximizable: true,
-      minimizable: true,
-      closable: true
-    };
-  }
+  updateAvoidAreaStatus(isFullScreen: boolean) {}
 
-  setWindowPreferences(preferences: WindowPreferences) {}
+  setDeviceModeChangeEvent(deviceModeChangeEvent: ChangeEventType | undefined) {}
+
+  getAbilityId(): string {
+    return '';
+  }
 }

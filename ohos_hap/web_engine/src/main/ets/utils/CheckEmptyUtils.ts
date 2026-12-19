@@ -43,5 +43,5 @@ export default class CheckEmptyUtils {
    */
   static isWindowBoundsEmpty(bounds: WindowBound): boolean{
     return bounds.width === 0 || bounds.height === 0;
-  }  
+  }
 };

@@ -27,7 +27,7 @@ function showInstallationPackageDialog(fileName: string, fileSize: string,
   callback: (continue_download: boolean) => void) {
   implFilePickerAdapter().showInstallationPackageDialog(fileName, fileSize, callback);
 }
- 
+
 export class FilePickerAdapterBind {
   static bind() {
     JsBindingUtils.bindFunction("FilePickerAdapter.ShowDocumentViewPicker", showDocumentViewPicker);

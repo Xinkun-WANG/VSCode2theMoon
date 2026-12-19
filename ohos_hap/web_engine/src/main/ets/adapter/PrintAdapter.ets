@@ -8,11 +8,13 @@ import print from '@ohos.print';
 import fs, { ListFileOptions } from '@ohos.file.fs';
 
 import { BaseAdapter } from '../common/BaseAdapter';
+import { printDirectly } from '../utils/OptionalPlatformApis';
 import LogUtil from '../utils/LogUtil';
 import LogMethod from '../common/LogDecorator';
 
 import promptAction from '@ohos.promptAction'
 import { ContextAdapter } from './ContextAdapter';
+import { PrintJobData } from '../interface/CommonInterface';
 
 const TAG: string = 'Print';
 
@@ -114,5 +116,19 @@ export class PrintAdapter extends BaseAdapter {
       LogUtil.error(TAG, 'list file error: ' + JSON.stringify(error));
     }
     ;
+  }
+
+  @LogMethod
+  startPrint(printData: PrintJobData) {
+    printDirectly(printData).then((submitted: boolean) => {
+      if (!submitted) {
+        this.PrintPdfFiles(printData.binaryData);
+        return;
+      }
+      LogUtil.info(TAG, 'Succeeded to print the file.');
+    }).catch((error: BusinessError) => {
+      LogUtil.error(TAG, 'Failed to print the file. Error message: ' +
+        JSON.stringify(error));
+    })
   }
 }

@@ -2,28 +2,37 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import { WindowDiagLog } from '../utils/WindowDiagLog';
 import LogUtil from '../utils/LogUtil';
 import window from '@ohos.window';
 import Want from '@ohos.app.ability.Want';
 import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import { ContextAdapter } from '../adapter/ContextAdapter';
+import { AppWindowAdapter } from '../adapter/AppWindowAdapter';
 import { deviceInfo, settings } from '@kit.BasicServicesKit';
 import { DisplayAdapter } from  '../adapter/DisplayAdapter';
 import { NativeThemeAdapter } from '../adapter/NativeThemeAdapter';
 import { AbilityManager } from '../common/AbilityManager';
 import { Configuration } from '@ohos.app.ability.Configuration';
 import Inject from '../common/InjectModule';
-import { CaptionButtonRect, WindowBound, WinLimits, WindowStatus } from '../interface/CommonInterface';
+import { AdapterType, CaptionButtonRect, WindowBound, WinLimits, WindowStatus } from '../interface/CommonInterface';
 import CheckEmptyUtils from '../utils/CheckEmptyUtils';
 import { WebBaseAbility } from './WebBaseAbility';
 import { WindowStyle, IStyleData, IUpdateStyle } from '../common/WindowStyle';
 import { CommandType, ConfigData } from '../common/Constants';
 import { PermissionManagerAdapter } from '../adapter/PermissionManagerAdapter';
-import { abilityManager, ConfigurationConstant } from '@kit.AbilityKit';
+import { ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { WindowDiagLog } from '../utils/WindowDiagLog';
+import lazy { GlobalThisHelper } from '../utils/GlobalThisHelper';
+import { CmdArgsHelper } from '../utils/CmdArgsHelper';
 
 const TAG: string = 'WebAbility';
+
+interface SecondInstancePayload {
+  argv: string[];
+  workingDirectory: string;
+  additionalData?: Object;
+}
 
 export class WebAbility extends WebBaseAbility {
   private static WINDOW_CLOSE: number = 1000;
@@ -31,6 +40,8 @@ export class WebAbility extends WebBaseAbility {
   private displayAdapter : DisplayAdapter | undefined = undefined;
   private nativeThemeAdapter: NativeThemeAdapter | undefined = undefined;
   private contextAdapter: ContextAdapter | undefined = undefined;
+  private createElectronWindowForExternalInstance: boolean = false;
+  private restoreHiddenWindowForExternalRelaunch: boolean = false;
 
   onConfigurationUpdate(config: Configuration) {
     if (config.colorMode !== undefined) {
@@ -45,15 +56,44 @@ export class WebAbility extends WebBaseAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam) {
     LogUtil.info(TAG, '[ohoswindow] in WebAbility onCreate.');
-    this.checkInstanceLimit();
-
     super.onCreate(want, launchParam);
+    this.contextAdapter = Inject.get(ContextAdapter);
+    const hiddenWindowId = this.contextAdapter.getHiddenWindowId();
+    if (this.electronManagedWindow) {
+      this.contextAdapter.clearHiddenWindowId(this.xcomponentId);
+    }
+    this.restoreHiddenWindowForExternalRelaunch =
+      GlobalThisHelper.isLaunched() && !this.electronManagedWindow &&
+      this.context.abilityInfo.name === 'EntryAbility' &&
+      hiddenWindowId !== '';
+    if (this.restoreHiddenWindowForExternalRelaunch) {
+      // The visible UIAbility was terminated by BrowserWindow.hide(), but the
+      // BrowserWindow and its ArkUI node are still alive. Reuse the system's
+      // desktop relaunch ability as that window's new host instead of creating
+      // a second placeholder ability and racing it against BrowserWindow.show().
+      this.abilityId = hiddenWindowId;
+      this.xcomponentId = this.abilityId;
+      this.electronManagedWindow = true;
+    }
+    this.createElectronWindowForExternalInstance =
+      GlobalThisHelper.isLaunched() && !this.electronManagedWindow &&
+      !this.restoreHiddenWindowForExternalRelaunch;
+    this.nativeContext.OnAbilityCreated(this.abilityId);
 
     this.abilityManager = Inject.get(AbilityManager);
     this.nativeThemeAdapter = Inject.get(NativeThemeAdapter);
-    this.contextAdapter = Inject.get(ContextAdapter);
 
     Inject.get(PermissionManagerAdapter).initPermissions();
+  }
+
+  // Cross-device continuation restores the window stage via onWindowStageRestore
+  // (NOT onWindowStageCreate). Without this, a continuation launch never loads
+  // the window content, so the electron browser never starts and the window
+  // hangs. Delegate to the normal create path so content loads and electron
+  // comes up.
+  onWindowStageRestore(windowStage: window.WindowStage): void {
+    LogUtil.info(TAG, '[ohoswindow] in WebAbility onWindowStageRestore -> create path');
+    this.onWindowStageCreate(windowStage);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage) {
@@ -67,12 +107,39 @@ export class WebAbility extends WebBaseAbility {
 
     this.abilityManager?.addProxy(this);
 
+    let mainWindow = windowStage.getMainWindowSync();
+    this.nativeContext.OnWindowCreated(this.abilityId, this.originWindowId, this.getWindowName(mainWindow),
+      this.xcomponentId, AdapterType.kAppWindow);
+
+    try {
+      windowStage.on('windowStageEvent', (event) => {
+        if (event === window.WindowStageEventType.ACTIVE) {
+          if (!GlobalThisHelper.isWebappWindow(this.xcomponentId)) {
+            GlobalThisHelper.pushActiveBrowserId(this.xcomponentId);
+          }
+          const widgetId = Number(this.xcomponentId.substring(ConfigData.WINDOW_PREFIX.length));
+          if (Inject.getOrCreate(AppWindowAdapter).isHiddenWindow(widgetId)) {
+            // SceneBoard can foreground a hidden/minimized window without onNewWant.
+            LogUtil.info(TAG, '[ohoswindow] restore hidden window on stage activation');
+            this.nativeContext.ExecuteCommand(CommandType.kSecondInstance, {
+              user_data: JSON.stringify({ restoreWindowOnly: true })
+            });
+          }
+        }
+      });
+    } catch (exception) {
+      LogUtil.error(
+        TAG,
+        'Failed to register windowStageEvent callback: ' +
+          JSON.stringify(exception));
+    }
+
     windowStage.getMainWindow((err, data) => {
       if (err.code) {
         LogUtil.error(TAG, 'Failed to obtain the main window: ' + JSON.stringify(err));
         return;
       }
-      
+
       try {
         data.on('windowStatusChange', (status) => {
           this.nativeContext.OnWindowStatusChange(this.xcomponentId, status);
@@ -124,8 +191,7 @@ export class WebAbility extends WebBaseAbility {
 
       try {
         data.on('windowEvent', (type) => {
-          if (type === window.WindowEventType.WINDOW_ACTIVE ||
-            type === window.WindowEventType.WINDOW_SHOWN) {
+          if (type === window.WindowEventType.WINDOW_ACTIVE || type === window.WindowEventType.WINDOW_SHOWN) {
             this.contextAdapter?.setActiveWindow(this.xcomponentId);
           }
           if (type == window.WindowEventType.WINDOW_SHOWN) {
@@ -179,6 +245,16 @@ export class WebAbility extends WebBaseAbility {
             `[ohoswindow] Window fails to start from {${data.getWindowStatus()}} to maximized. Cause:` +
             JSON.stringify(err));
         });
+      } else if (this.initStatus === WindowStatus.FULL_SCREEN &&
+        data.getWindowStatus() !== window.WindowStatusType.FULL_SCREEN) {
+        data.maximize(window.MaximizePresentation.ENTER_IMMERSIVE_DISABLE_TITLE_AND_DOCK_HOVER).then(() => {
+          LogUtil.warn(TAG,
+            `[ohoswindow] Window starts fullscreen.`);
+        }).catch((err: BusinessError) => {
+          LogUtil.error(TAG,
+            `[ohoswindow] Window fails to start from {${data.getWindowStatus()}} to fullscreen. Cause:` +
+              JSON.stringify(err));
+        });
       }
 
       if (deviceInfo.deviceType === "tablet") {
@@ -215,11 +291,14 @@ export class WebAbility extends WebBaseAbility {
       }
     });
 
-    const para: Record<string, Object | string[] | IUpdateStyle> = {
+    const para: Record<string, Object | string[] | IUpdateStyle | boolean> = {
+      'abilityId': this.abilityId,
+      'originWindowId': this.originWindowId,
       'xcomponentId': this.xcomponentId,
       'startUri': this.startUri,
       'appId': this.appId,
       'cmdArgs': this.cmdArgs,
+      'restoreHiddenWindowForExternalRelaunch': this.restoreHiddenWindowForExternalRelaunch,
       'window': windowStage.getMainWindowSync(),
       'updateStyle': {
         'registerUpdateStyleFunction': WindowStyle.registerUpdateStyleFunction,
@@ -236,15 +315,18 @@ export class WebAbility extends WebBaseAbility {
       let window: window.Window = windowStage.getMainWindowSync();
       // hide title bar
       window.setWindowDecorVisible(!this.hideTitleBar);
-      this.setDecorButtonColorMode(
-        window,
-        this.useDarkMode
-          ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK
-          : ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT
-      );
-      // HarmonyOS can sink its native title buttons into a custom title bar.
-      window.setWindowTitleButtonVisible(true, true, true);
+      if (this.useDarkMode) {
+        this.setDarkModeButton(window);
+      }
+      this.maximizable = this.maximizable && !this.hideTitleBar;
+      this.minimizable = this.minimizable && !this.hideTitleBar;
+      this.closable = this.closable && !this.hideTitleBar;
       window.setResizeByDragEnabled(this.resizable);
+      window.setWindowFocusable(this.focusable).then(() => {
+        LogUtil.info(TAG, `Succeeded in setting initial window focusable: ${this.focusable}.`);
+      }).catch((err: BusinessError) => {
+        LogUtil.error(TAG, `Failed to set initial window focusable. Cause: ${JSON.stringify(err)}`);
+      });
 
       let isPCStatus = settings.getValueSync(this.context, 'isSystemModePc', '', settings.domainName.USER_PROPERTY);
       if (deviceInfo.deviceType === 'tablet' && isPCStatus !== 'true') {
@@ -252,10 +334,15 @@ export class WebAbility extends WebBaseAbility {
       }
 
       if (this.contextAdapter?.isPadNormalModel() === false) {
-        window.setWindowTitleMoveEnabled(!this.hideTitleBar);
-        windowStage.setWindowModal(this.isModal);
-        if (this.isPanel)
-          window.setTitleAndDockHoverShown(false, false);
+        window.setWindowTitleButtonVisible(true, true, true);
+        try {
+          window.setWindowTitleMoveEnabled(!this.hideTitleBar);
+          windowStage.setWindowModal(this.isModal);
+          if (this.isPanel)
+            window.setTitleAndDockHoverShown(false, false);
+        } catch (exception) {
+          LogUtil.error(TAG, 'Failed to set window title move/modal capability: ' + JSON.stringify(exception));
+        }
       } else {
         LogUtil.info(TAG, 'tablet free multi-window model is disabled');
       }
@@ -269,6 +356,9 @@ export class WebAbility extends WebBaseAbility {
             width: vp2px(titleButtonRect.width),
             height: vp2px(titleButtonRect.height)
           };
+          if ((!this.maximizable && !this.minimizable && !this.closable) || !this.hideTitleBar) {
+            rect = { right: 0, top: 0, width: 0, height: 0 };
+          }
           this.nativeContext.OnCaptionButtonRectChange(this.xcomponentId, rect);
         });
       } catch (exception) {
@@ -306,21 +396,22 @@ export class WebAbility extends WebBaseAbility {
       } catch (exception) {
         LogUtil.error(TAG, 'Failed to get window limits or get ui context:' + JSON.stringify(exception));
       }
+
+      if (this.createElectronWindowForExternalInstance) {
+        this.createElectronWindowForExternalInstance = false;
+        LogUtil.info(TAG, `Create Electron BrowserWindow for external instance: ${this.xcomponentId}`);
+        this.nativeContext.ExecuteCommand(CommandType.kSecondInstance, {
+          widget_id: this.xcomponentId,
+          user_data: JSON.stringify([])
+        });
+      }
     });
 
-    try {
-      windowStage.on('windowStageClose', () => {
-        this.nativeContext.OnWindowEvent(this.xcomponentId, WebAbility.WINDOW_CLOSE);
-        return false;
-      });
-    } catch (exception) {
-      console.error(`Failed to enable the listener for window stage close event. Cause code: ${exception.code}, message: ${exception.message}`);
-    }
   }
 
   onWindowStageDestroy() {
+    WindowDiagLog.append(this.context.filesDir, 'onWindowStageDestroy id=' + this.xcomponentId);
     LogUtil.info(TAG, '[ohoswindow] in WebAbility onWindowStageDestroy.');
-    WindowDiagLog.append(this.context.filesDir, `onWindowStageDestroy id=${this.xcomponentId}`);
     if (CheckEmptyUtils.isEmpty(this.xcomponentId)) {
       LogUtil.warn(TAG, 'onWindowStageDestroy component is not instantiated');
       return;
@@ -330,12 +421,16 @@ export class WebAbility extends WebBaseAbility {
       this.nativeContext.ClearWindowEventFilter(originWindowId);
     }
     // Main window is destroyed, release UI related resources
-    this.abilityManager?.removeMessageBox(this.xcomponentId);
     this.abilityManager?.removeProxy(this.xcomponentId);
+    this.nativeContext.OnWindowClosed(this.abilityId, this.originWindowId);
+    this.nativeContext.OnAbilityDestroyed(this.abilityId);
+    GlobalThisHelper.delActiveBrowserId(this.xcomponentId);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     LogUtil.info(TAG, `[ohoswindow] in WebAbility onNewWant, want is ${JSON.stringify(want)}, param is ${JSON.stringify(launchParam)}.`);
+    super.onNewWant(want, launchParam);
+    this.handleContinueRestore(want, launchParam);
     let uriNotNull = want["uri"] !== undefined && want["uri"] !== '';
     if(want!== undefined && want !== null) {
       LogUtil.info(TAG, 'onNewWant begin, want: ' +
@@ -351,6 +446,28 @@ export class WebAbility extends WebBaseAbility {
         ', moduleName: ' + JSON.stringify(want.moduleName) +
         ', LaunchParam: ' + JSON.stringify(launchParam));
     }
+    const params = want?.parameters;
+    const openInNewWindow = params?.['openInNewWindow'];
+    const isNewWindowRequest = openInNewWindow === true || openInNewWindow === 'true' ||
+      params?.['ohos.extra.param.key.createAppInstance'] === true ||
+      params?.['ohos.extra.param.key.createNewAppInstance'] === true;
+    // launchParam can retain the previous launch reason for an in-process Want.
+    // Use this Want's reason, or a SceneBoard caller when only launchParam has it.
+    const wantLaunchReason = params?.['ohos.params.launchReasonMessage'];
+    const isDesktopIconLaunch = wantLaunchReason === 'ReasonMessage_DesktopIcon' ||
+      (wantLaunchReason === undefined && launchParam?.launchReasonMessage === 'ReasonMessage_DesktopIcon' &&
+        params?.['ohos.aafwk.param.callerBundleName'] === 'com.ohos.sceneboard');
+    const isPlainDesktopIcon = isDesktopIconLaunch && params?.['isShellCall'] !== true &&
+      !isNewWindowRequest && !uriNotNull && params?.['cmdArgs'] === undefined &&
+      params?.['additionalData'] === undefined;
+    if (isPlainDesktopIcon) {
+      LogUtil.info(TAG, '[ohoswindow] restore window for desktop icon relaunch');
+      this.nativeContext.ExecuteCommand(CommandType.kSecondInstance, {
+        user_data: JSON.stringify({ restoreWindowOnly: true })
+      });
+    } else {
+      this.emitSecondInstance(want);
+    }
     if (uriNotNull) {
       let uri = want['uri'] as string;
       if (uri.startsWith("file://docs/")) {
@@ -364,9 +481,47 @@ export class WebAbility extends WebBaseAbility {
     }
   }
 
+  private emitSecondInstance(want: Want): void {
+    const params = want?.parameters;
+    const isInternalWindow = params?.['instanceKey'] !== undefined ||
+      params?.['xcomponentId'] !== undefined;
+    if (isInternalWindow) {
+      LogUtil.info(TAG, '[ohoswindow] skip second-instance for internal window launch');
+      return;
+    }
+
+    const argv = CmdArgsHelper.getCmdArgs(params?.['cmdArgs']);
+    const uri = want?.['uri'];
+    if (typeof uri === 'string' && uri !== '') {
+      argv.push(uri.startsWith('file://docs/') ? uri.replace('file://docs/', 'file:///') : uri);
+    }
+    if (argv.length === 0) {
+      argv.push('electron');
+    }
+
+    const workingDirectory = params?.['workingDirectory'];
+    const payload: SecondInstancePayload = {
+      argv: argv,
+      workingDirectory: typeof workingDirectory === 'string' ? workingDirectory : ''
+    };
+    const additionalData = params?.['additionalData'];
+    if (additionalData !== undefined) {
+      payload.additionalData = additionalData;
+    }
+
+    LogUtil.info(TAG, '[ohoswindow] emitSecondInstance payload=' + JSON.stringify(payload));
+    this.nativeContext.ExecuteCommand(CommandType.kSecondInstance, {
+      user_data: JSON.stringify(payload)
+    });
+  }
+
   onPrepareToTerminate(): boolean {
+    if (this.hidingByApi) {
+      LogUtil.info(TAG, 'Skip close event while hiding window: ' + this.xcomponentId);
+      return true;
+    }
     this.nativeContext.OnWindowEvent(this.xcomponentId, WebAbility.WINDOW_CLOSE);
-    return false;
+    return true;
   }
 
   private onPadWindowStageCreate(windowClass: window.Window, storage: LocalStorage) {
@@ -418,30 +573,31 @@ export class WebAbility extends WebBaseAbility {
     this.nativeContext.ExecuteCommand(CommandType.kNewWindow, { url: open_url });
   }
 
+  public getWindowName(window: window.Window) {
+    try {
+      let prop = window.getWindowProperties();
+      if (prop && prop.name) {
+        return prop.name;
+      }
+    } catch (error) {
+      LogUtil.warn(TAG, `Failed to get main window name, id: ${this.xcomponentId}`);
+    }
+    return "";
+  }
+
   private openURL(url: string) {
     LogUtil.debug(TAG, 'openURL is called, url: ' + url);
     this.nativeContext.ExecuteCommand(CommandType.kOpenURL, { url: url });
   }
 
-  private async checkInstanceLimit() {
-    const runningInfos = await abilityManager.getAbilityRunningInfos();
-    const currentAbilityInstances = runningInfos.filter(info =>
-      info.ability.abilityName === 'EntryAbility'
-    );
-
-    if (currentAbilityInstances.length > 1) {
-      console.info('[zh] 检测到多实例启动');
-    }
-  }
-
-  private setDecorButtonColorMode(window: window.Window, colorMode: ConfigurationConstant.ColorMode) {
+  private setDarkModeButton(window: window.Window) {
     let isPadDarkButtonSupported = deviceInfo.deviceType === 'tablet' && deviceInfo.sdkApiVersion >= 18;
     if (deviceInfo.deviceType !== '2in1' && !isPadDarkButtonSupported) {
       return;
     }
     try {
       let buttonStyle: window.DecorButtonStyle = {
-        colorMode: colorMode
+        colorMode: ConfigurationConstant.ColorMode.COLOR_MODE_DARK
       };
       window.setDecorButtonStyle(buttonStyle);
     } catch (exception) {

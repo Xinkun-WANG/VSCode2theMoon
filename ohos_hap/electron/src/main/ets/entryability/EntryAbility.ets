@@ -18,8 +18,8 @@ export default class EntryAbility extends WebAbility {
     super.onCreate(want, launchParam);
   }
 
-  onDestroy() {
-    super.onDestroy();
+  async onDestroy(): Promise<void> {
+    await super.onDestroy();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage) {
@@ -37,4 +37,8 @@ export default class EntryAbility extends WebAbility {
   onBackground() {
     super.onBackground();
   }
+  protected isAppEntry(): boolean {
+    return true;
+  }
+
 };

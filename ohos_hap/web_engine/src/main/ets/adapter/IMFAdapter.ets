@@ -160,7 +160,7 @@ export class IMFAdapter extends BaseAdapter {
 
   private detachTextInputHelper(callback: (ret: boolean) => void) {
     this.inputMethodController.detach().then(() => {
-      callback(true); 
+      callback(true);
     }).catch((err: BusinessError) => {
       LogUtil.error(TAG, `Failed to detach:` + JSON.stringify(err));
       callback(false);

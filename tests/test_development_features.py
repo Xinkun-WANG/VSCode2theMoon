@@ -89,9 +89,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 json.dumps({"name": "code-oss-dev", "version": "1.143.17232"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.1.000")
+            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.2.000")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.143.1-h1.1.000")
+            self.assertEqual(pkg["version"], "1.143.1-h1.2.000")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -321,13 +321,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.143.1-h1.1.000"', app_config)
-        self.assertIn('"versionCode": 1000020', app_config)
+        self.assertIn('"versionName": "1.143.1-h1.2.000"', app_config)
+        self.assertIn('"versionCode": 1000021', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.143.1-h1.1.000")
+            self.assertEqual(package["version"], "1.143.1-h1.2.000")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.143.1-h1.1.000")
+            self.assertEqual(product["version"], "1.143.1-h1.2.000")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())
@@ -441,18 +441,46 @@ class DevelopmentFeatureTests(unittest.TestCase):
         self.assertIn("this.nativeContext.runBrowser(vec_args)", component)
         for registration in (
             "this.nodeHandleManager.addNodeContent(this.xComponentId, this.nodeContent)",
-            "this.nativeContext.OnAbilityStartedCB(this.xComponentId)",
+            "this.nativeContext.OnContentLoaded(this.abilityId, this.originWindowId, this.xComponentId, this.nodeContent)",
             "this.contextAdapter.setActiveWindow(this.xComponentId)",
-            "this.abilityManager.addMessageBox({",
         ):
             self.assertLess(component.index(registration), component.index(guard), registration)
+
+        self.assertIn("this.nativeContext.OnContentUnloaded(this.abilityId, this.originWindowId, this.xComponentId)", component)
+        self.assertIn("this.nodeHandleManager.removeNodeContent(this.xComponentId)", component)
+
+    def test_electron_40_runtime_matches_private_hnp(self):
+        module = (HAP_ROOT / "electron/src/main/module.json5").read_text()
+        args = (HAP_ROOT / "web_engine/src/main/ets/utils/CmdArgsHelper.ets").read_text()
+        self.assertNotIn('"--inspect"', args)
+        self.assertIn("--extensions-dir=/data/storage/el2/base/files/extensions/", args)
+        self.assertIn("--user-data-dir=/data/storage/el2/base/files/", args)
+        self.assertIn("--electron-exec-path-ohos=", args)
+        self.assertIn("electron_exec_path_ohos", args)
+        lib = HAP_ROOT / "electron/libs/arm64-v8a"
+        res = HAP_ROOT / "web_engine/src/main/resources/resfile"
+        for binary in (lib / "libelectron.so", lib / "libadapter.so", lib / "libffmpeg.so", res / "electron"):
+            with binary.open("rb") as stream:
+                header = stream.read(20)
+            self.assertEqual(header[:4], b"\x7fELF")
+            self.assertEqual(int.from_bytes(header[18:20], "little"), 183)
+        with zipfile.ZipFile(HAP_ROOT / "hnp/arm64-v8a/electron.hnp") as hnp:
+            config = json.loads(hnp.read("electron40/hnp.json"))
+            self.assertEqual(config["name"], "electron")
+            executable = "/data/app/electron.org/electron_" + config["version"] + "/bin/electron/electron"
+            self.assertRegex(module, r'"electron_exec_path_ohos",\s*"value":\s*"' + re.escape(executable) + '"')
+            for file in ("electron", "resources.pak", "icudtl.dat", "snapshot_blob.bin",
+                         "v8_context_snapshot.bin", "chrome_100_percent.pak", "chrome_200_percent.pak",
+                         "locales/en-US.pak", "locales/zh-CN.pak"):
+                self.assertEqual(hnp.read("electron40/bin/electron/" + file), (res / file).read_bytes(), file)
 
     def test_arkts_window_lifecycle_tracks_active_window_and_cleans_up(self):
         ability = (HAP_ROOT / "web_engine/src/main/ets/ability/WebAbility.ets").read_text()
         self.assertIn("window.WindowEventType.WINDOW_ACTIVE", ability)
         self.assertIn("window.WindowEventType.WINDOW_SHOWN", ability)
         self.assertIn("this.contextAdapter?.setActiveWindow(this.xcomponentId)", ability)
-        self.assertIn("this.abilityManager?.removeMessageBox(this.xcomponentId)", ability)
+        self.assertIn("this.abilityManager?.removeProxy(this.xcomponentId)", ability)
+        self.assertIn("this.nativeContext.OnWindowClosed(this.abilityId, this.originWindowId)", ability)
         self.assertIn("WindowDiagLog.append", ability)
         self.assertIn("this.nativeContext.OnWindowEvent(this.xcomponentId, WebAbility.WINDOW_CLOSE)", ability)
 

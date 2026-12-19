@@ -26,18 +26,21 @@
  * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
- 
+
 import { WebNodeHandleSubWindow } from 'web_engine';
- 
+
 let subStorage = LocalStorage.getShared();
 @Entry(subStorage)
 @Component
 struct NodeHandleSubWindow {
+  @LocalStorageLink('windowOpacity') windowOpacity: number = 1;
+
   build() {
     Column() {
       WebNodeHandleSubWindow()
     }
     .width('100%')
     .height('100%')
+    .opacity(this.windowOpacity)
   }
 }

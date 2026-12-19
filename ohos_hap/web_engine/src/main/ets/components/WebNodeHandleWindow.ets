@@ -31,95 +31,72 @@ import { NativeContext, WindowBound } from '../interface/CommonInterface';
 import LogUtil from '../utils/LogUtil';
 import JsBindingUtils from '../utils/JsBindingUtils';
 import { NodeContent, window } from '@kit.ArkUI';
-import { ConfigData, ContextType } from '../common/Constants';
+import { CommandType, ConfigData, ContextType } from '../common/Constants';
 import { NodeHandleManager } from '../common/NodeHandleManager';
 import Inject from '../common/InjectModule';
 import { ContextAdapter } from '../adapter/ContextAdapter';
-import { CommandLineAdapter } from '../common/CommandLineAdapter';
-import { MessageBox } from '../components/MessageBox';
-import { IMessageBoxParams } from '../adapter/DialogAdapter';
-import { AbilityManager } from '../common/AbilityManager';
+import { CmdArgsHelper } from '../utils/CmdArgsHelper';
 
 @Component
 export struct WebNodeHandleWindow {
   private static TAG: string = 'WebNodeHandleWindow';
-  private static browserStarted: boolean = false;
+  @LocalStorageLink('abilityId') abilityId: string = '';
+  @LocalStorageLink('originWindowId') originWindowId: number = 0;
   @LocalStorageLink('xcomponentId') xComponentId: string = '';
   @LocalStorageLink('startUri') startUri: string = '';
   @LocalStorageLink('appId') appId: string = '';
   @LocalStorageLink('window') window: window.Window | undefined = undefined;
   @LocalStorageLink('statusBarHeight') statusBarHeight: number = 0;
   @LocalStorageLink('cmdArgs') cmdArgs: string[] = [];
+  @LocalStorageLink('restoreHiddenWindowForExternalRelaunch')
+  restoreHiddenWindowForExternalRelaunch: boolean = false;
   private nativeContext: NativeContext = JsBindingUtils.getNativeContext(ContextType.kMainProcess);
+  private static browserStarted: boolean = false;
   private nodeHandleManager = Inject.get(NodeHandleManager);
   private contextAdapter = Inject.get(ContextAdapter);
-  private abilityManager = Inject.get(AbilityManager);
-  private kBundleInstallDir = 'bundle-installation-dir';
   @State nodeContent: NodeContent = new NodeContent();
-  @State private messageBoxParams: IMessageBoxParams = {
-    messageBoxSettings: undefined,
-    icon: undefined,
-    callback: () => {}
-  };
-
-  private dialogController: CustomDialogController = new CustomDialogController({
-    builder: MessageBox({
-      title: this.messageBoxParams.messageBoxSettings?.title,
-      message: this.messageBoxParams.messageBoxSettings?.message,
-      detail: this.messageBoxParams.messageBoxSettings?.detail,
-      buttons: this.messageBoxParams.messageBoxSettings?.buttons,
-      checkboxLabel: this.messageBoxParams.messageBoxSettings?.checkbox_label,
-      checkboxChecked: this.messageBoxParams.messageBoxSettings?.checkbox_checked,
-      icon: this.messageBoxParams?.icon,
-      callback: this.messageBoxParams.callback
-    }),
-    cancel: () => {},
-    autoCancel: false,
-    alignment: DialogAlignment.Center,
-    customStyle: false,
-  })
-
-  setMessageBoxParams() {
-    const that = this;
-    return (messageBoxParams: IMessageBoxParams) => {
-      that.messageBoxParams = messageBoxParams;
-    }
-  }
 
   aboutToAppear(): void {
     LogUtil.error(WebNodeHandleWindow.TAG, 'WebNodeHandleWindow aboutToAppear ' + this.xComponentId);
     this.nodeHandleManager.addNodeContent(this.xComponentId, this.nodeContent);
-    this.nativeContext.OnAbilityStartedCB(this.xComponentId);
+    this.nativeContext.OnContentLoaded(this.abilityId, this.originWindowId, this.xComponentId, this.nodeContent);
+    if (this.restoreHiddenWindowForExternalRelaunch) {
+      this.restoreHiddenWindowForExternalRelaunch = false;
+      this.contextAdapter.clearHiddenWindowId(this.xComponentId);
+      LogUtil.info(WebNodeHandleWindow.TAG,
+        'Restore hidden Electron BrowserWindow after NodeContent loaded: ' + this.xComponentId);
+      this.nativeContext.ExecuteCommand(CommandType.kSecondInstance, {
+        user_data: JSON.stringify({
+          argv: ['electron'],
+          workingDirectory: ''
+        })
+      });
+    }
     this.contextAdapter.setActiveWindow(this.xComponentId);
-    this.abilityManager.addMessageBox({
-      id: this.xComponentId,
-      setMessageBoxParams: this.setMessageBoxParams(),
-      dialogController: this.dialogController
-    });
 
     this.setDefaultBounds();
     if (!WebNodeHandleWindow.browserStarted) {
+      let vec_args = CmdArgsHelper.buildArgs(this.startUri, this.cmdArgs, this.appId);
+      CmdArgsHelper.preProcessArgs(vec_args);
       WebNodeHandleWindow.browserStarted = true;
-      CommandLineAdapter.getInstance().appendArgs(this.cmdArgs);
-      CommandLineAdapter.getInstance().appendSwitch(this.kBundleInstallDir, getContext().resourceDir);
-      let vec_args = CommandLineAdapter.getInstance().getArgs();
       this.nativeContext.runBrowser(vec_args);
     }
   }
- 
+
   aboutToDisappear(): void {
+    this.nativeContext.OnContentUnloaded(this.abilityId, this.originWindowId, this.xComponentId);
     this.nodeHandleManager.removeNodeContent(this.xComponentId);
   }
- 
+
   build() {
     ContentSlot(this.nodeContent)
   }
- 
+
   private setDefaultBounds() {
     if (this.xComponentId !== ConfigData.DEFAULT_WINDOW_ID) {
       return;
     }
- 
+
     let prop = this.window?.getWindowProperties();
     if (prop) {
       let windowRect: WindowBound = {
@@ -138,11 +115,10 @@ export struct WebNodeHandleWindow {
       let displayId = prop.displayId ?? ConfigData.INVALID_DISPLAY_ID;
       this.nativeContext.OnWindowInitSize(windowRect, drawableRect, displayId);
     }
- 
+
     let state = this.window?.getWindowStatus();
     if (state) {
       this.nativeContext.OnWindowInitState(state);
     }
   }
- 
 }
