@@ -43,6 +43,7 @@ import { AbilityManager } from '../common/AbilityManager';
 @Component
 export struct WebNodeHandleWindow {
   private static TAG: string = 'WebNodeHandleWindow';
+  private static browserStarted: boolean = false;
   @LocalStorageLink('xcomponentId') xComponentId: string = '';
   @LocalStorageLink('startUri') startUri: string = '';
   @LocalStorageLink('appId') appId: string = '';
@@ -97,10 +98,13 @@ export struct WebNodeHandleWindow {
     });
 
     this.setDefaultBounds();
-    CommandLineAdapter.getInstance().appendArgs(this.cmdArgs);
-    CommandLineAdapter.getInstance().appendSwitch(this.kBundleInstallDir, getContext().resourceDir);
-    let vec_args = CommandLineAdapter.getInstance().getArgs();
-    this.nativeContext.runBrowser(vec_args);
+    if (!WebNodeHandleWindow.browserStarted) {
+      WebNodeHandleWindow.browserStarted = true;
+      CommandLineAdapter.getInstance().appendArgs(this.cmdArgs);
+      CommandLineAdapter.getInstance().appendSwitch(this.kBundleInstallDir, getContext().resourceDir);
+      let vec_args = CommandLineAdapter.getInstance().getArgs();
+      this.nativeContext.runBrowser(vec_args);
+    }
   }
  
   aboutToDisappear(): void {

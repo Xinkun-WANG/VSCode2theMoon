@@ -1,0 +1,80 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: enable multi-window with limit
+
+Allow up to three Electron windows on HarmonyOS while keeping one main
+process. Block a fourth CodeWindow before construction, focus an existing
+window, and explain the limit. Show HarmonyOS windows immediately and offset
+restored coordinates so a maximized previous window does not hide new ones.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+  0010-OHCodium-restore-a-single-window-on-OpenHarmony.patch
+---
+ .../windows/electron-main/windows.ts               | 14 +++++++++++++-
+ .../electron-main/windowsMainService.ts            | 14 ++++++++++++++
+ 2 files changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/src/vs/platform/windows/electron-main/windows.ts b/src/vs/platform/windows/electron-main/windows.ts
+--- a/src/vs/platform/windows/electron-main/windows.ts
++++ b/src/vs/platform/windows/electron-main/windows.ts
+@@ -7,7 +7,7 @@ import electron, { Display, Rectangle } from 'electron';
+ import { Color } from '../../../base/common/color.js';
+ import { Event } from '../../../base/common/event.js';
+ import { join } from '../../../base/common/path.js';
+-import { IProcessEnvironment, isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { IProcessEnvironment, isLinux, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
+ import { URI } from '../../../base/common/uri.js';
+ import { IAuxiliaryWindow } from '../../auxiliaryWindow/electron-main/auxiliaryWindow.js';
+ import { IConfigurationService } from '../../configuration/common/configuration.js';
+@@ -161,6 +161,18 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
+ 		experimentalDarkMode: true
+ 	};
+
++	if (isOhos) {
++		// HarmonyOS must show each EntryAbility window immediately, even when the
++		// previous window was maximized. Offset restored coordinates to avoid overlap.
++		options.show = true;
++		if (typeof windowState.x === 'number' && Number.isFinite(windowState.x)) {
++			options.x = windowState.x + 32;
++		}
++		if (typeof windowState.y === 'number' && Number.isFinite(windowState.y)) {
++			options.y = windowState.y + 32;
++		}
++	}
++
+ 	if (isWindows) {
+ 		let borderSetting = windowSettings?.border || 'default';
+ 		if (borderSetting === 'system') {
+diff --git a/src/vs/platform/windows/electron-main/windowsMainService.ts b/src/vs/platform/windows/electron-main/windowsMainService.ts
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -181,6 +181,8 @@ function isSingleFolderWorkspacePathToOpen(path: IPathToOpen | undefined): path
+
+ //#endregion
+
++const MAX_OHOS_WINDOWS = 3;
++
+ export class WindowsMainService extends Disposable implements IWindowsMainService {
+
+ 	declare readonly _serviceBrand: undefined;
+@@ -1598,6 +1598,18 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
+
+ 		// New window
+ 		if (!window) {
++			if (isOhos && this.getWindowCount() >= MAX_OHOS_WINDOWS) {
++				const activeWindow = this.getFocusedWindow() ?? this.getLastActiveWindow() ?? this.getWindows()[0];
++				activeWindow.focus();
++				await this.dialogMainService.showMessageBox({
++					type: 'warning',
++					buttons: [localize({ key: 'ok', comment: ['&& denotes a mnemonic'] }, "&&OK")],
++					message: localize('ohosWindowLimitTitle', "Window limit reached"),
++					detail: localize('ohosWindowLimitDetail', "VSCode2theMoon supports up to 3 windows at the same time. Close a window before opening another one.")
++				}, activeWindow.win ?? undefined);
++				return activeWindow;
++			}
++
+ 			const state = this.windowsStateHandler.getNewWindowState(configuration);
+
+ 			// Create the window
+--
+2.50.1

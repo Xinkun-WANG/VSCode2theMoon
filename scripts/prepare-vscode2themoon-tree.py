@@ -28,6 +28,12 @@ HARMONY_TOOLS_SRC = REPO_ROOT / "third_party" / "harmony-tools"
 OPEN_REMOTE_SSH_VSIX = (
     REPO_ROOT / "third_party" / "vsix" / "jeanp413.open-remote-ssh-0.6.2.vsix"
 )
+ZH_HANS_LANGUAGE_PACK_VSIX = (
+    REPO_ROOT
+    / "third_party"
+    / "vsix"
+    / "MS-CEINTL.vscode-language-pack-zh-hans-1.121.0.vsix"
+)
 
 NODE_MODULES_PATCH_PREFIXES = ("0013-", "0014-")
 HARMONY_TOOLS_FILES = ("package.json", "tool-manager.js")
@@ -142,13 +148,10 @@ def install_harmony_tools(extensions_dir: Path) -> Path:
     return target
 
 
-def install_open_remote_ssh(
-    extensions_dir: Path, vsix_path: Path = OPEN_REMOTE_SSH_VSIX
-) -> Path:
+def extract_vsix_extension(vsix_path: Path, target: Path) -> Path:
     if not vsix_path.is_file():
-        raise SystemExit(f"Missing Remote-SSH VSIX: {vsix_path}")
+        raise SystemExit(f"Missing VSIX archive: {vsix_path}")
 
-    target = extensions_dir / "open-remote-ssh"
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True, exist_ok=True)
@@ -172,6 +175,14 @@ def install_open_remote_ssh(
             else:
                 dest.chmod(0o644)
 
+    return target
+
+
+def install_open_remote_ssh(
+    extensions_dir: Path, vsix_path: Path = OPEN_REMOTE_SSH_VSIX
+) -> Path:
+    target = extract_vsix_extension(vsix_path, extensions_dir / "open-remote-ssh")
+
     askpass_sh = target / "lib" / "native" / "askpass.sh"
     if askpass_sh.is_file():
         askpass_sh.chmod(askpass_sh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -190,15 +201,23 @@ def install_open_remote_ssh(
     return target
 
 
+def install_zh_hans_language_pack(
+    extensions_dir: Path, vsix_path: Path = ZH_HANS_LANGUAGE_PACK_VSIX
+) -> Path:
+    return extract_vsix_extension(vsix_path, extensions_dir / "vscode-language-pack-zh-hans")
+
+
 def install_bundled_extensions(app_dir: Path) -> dict:
     extensions_dir = app_dir / "extensions"
     extensions_dir.mkdir(parents=True, exist_ok=True)
     harmony_tools_dir = install_harmony_tools(extensions_dir)
     remote_ssh_dir = install_open_remote_ssh(extensions_dir)
+    zh_hans_dir = install_zh_hans_language_pack(extensions_dir)
     return {
         "appDir": str(app_dir),
         "harmonyTools": str(harmony_tools_dir),
         "openRemoteSsh": str(remote_ssh_dir),
+        "zhHansLanguagePack": str(zh_hans_dir),
     }
 
 

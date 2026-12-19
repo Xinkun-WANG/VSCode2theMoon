@@ -21,6 +21,7 @@ import { CommandType, ConfigData } from '../common/Constants';
 import { PermissionManagerAdapter } from '../adapter/PermissionManagerAdapter';
 import { abilityManager, ConfigurationConstant } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { WindowDiagLog } from '../utils/WindowDiagLog';
 
 const TAG: string = 'WebAbility';
 
@@ -123,6 +124,10 @@ export class WebAbility extends WebBaseAbility {
 
       try {
         data.on('windowEvent', (type) => {
+          if (type === window.WindowEventType.WINDOW_ACTIVE ||
+            type === window.WindowEventType.WINDOW_SHOWN) {
+            this.contextAdapter?.setActiveWindow(this.xcomponentId);
+          }
           if (type == window.WindowEventType.WINDOW_SHOWN) {
             const prop = data.getWindowProperties();
             let windowBound: WindowBound = {
@@ -315,6 +320,7 @@ export class WebAbility extends WebBaseAbility {
 
   onWindowStageDestroy() {
     LogUtil.info(TAG, '[ohoswindow] in WebAbility onWindowStageDestroy.');
+    WindowDiagLog.append(this.context.filesDir, `onWindowStageDestroy id=${this.xcomponentId}`);
     if (CheckEmptyUtils.isEmpty(this.xcomponentId)) {
       LogUtil.warn(TAG, 'onWindowStageDestroy component is not instantiated');
       return;
@@ -324,6 +330,7 @@ export class WebAbility extends WebBaseAbility {
       this.nativeContext.ClearWindowEventFilter(originWindowId);
     }
     // Main window is destroyed, release UI related resources
+    this.abilityManager?.removeMessageBox(this.xcomponentId);
     this.abilityManager?.removeProxy(this.xcomponentId);
   }
 

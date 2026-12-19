@@ -49,7 +49,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_reproducible_patches_are_complete_and_clean(self):
         patches = sorted(PATCH_ROOT.glob("*.patch"))
-        self.assertEqual(len(patches), 20, "Expected numbered patches 0001..0020")
+        self.assertEqual(len(patches), 22, "Expected numbered patches 0001..0022")
         for idx, patch in enumerate(patches, start=1):
             self.assertTrue(
                 patch.name.startswith(f"{idx:04d}-"),
@@ -61,7 +61,14 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 f"{patch.name} contains unsubstituted VSCodium placeholder",
             )
 
-        for prefix in ("0016-", "0017-", "0018-", "0019-", "0020-"):
+        main_platform_import = "+import { isOhos } from './vs/base/common/platform.js';"
+        import_additions = [patch.name for patch in patches if main_platform_import in patch.read_text(encoding="utf-8")]
+        self.assertEqual(import_additions, ["0014-OHCodium-load-native-runtime-from-HAP.patch"])
+        hnp_path_setup = "+if (isOhos) {\n+\tconst hnpBinPath = '/data/app/bin';"
+        path_additions = [patch.name for patch in patches if hnp_path_setup in patch.read_text(encoding="utf-8")]
+        self.assertEqual(path_additions, ["0014-OHCodium-load-native-runtime-from-HAP.patch"])
+
+        for prefix in ("0016-", "0017-", "0018-", "0019-", "0020-", "0021-", "0022-"):
             matches = list(PATCH_ROOT.glob(f"{prefix}*.patch"))
             self.assertEqual(len(matches), 1)
             data = matches[0].read_bytes()
@@ -81,9 +88,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 json.dumps({"name": "code-oss-dev", "version": "1.121.03429"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.121.0-h1.0.008")
+            self.assertEqual(summary["syncedVersion"], "1.121.0-h1.0.009")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.121.0-h1.0.008")
+            self.assertEqual(pkg["version"], "1.121.0-h1.0.009")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -110,6 +117,16 @@ class DevelopmentFeatureTests(unittest.TestCase):
             )
             askpass_sh = fake_app / "extensions/open-remote-ssh/lib/native/askpass.sh"
             self.assertTrue(askpass_sh.stat().st_mode & 0o111)
+
+            zh_manifest = json.loads(
+                (fake_app / "extensions/vscode-language-pack-zh-hans/package.json").read_text()
+            )
+            self.assertEqual(zh_manifest["publisher"], "MS-CEINTL")
+            self.assertEqual(zh_manifest["name"], "vscode-language-pack-zh-hans")
+            self.assertEqual(zh_manifest["version"], "1.121.0")
+            self.assertTrue(
+                (fake_app / "extensions/vscode-language-pack-zh-hans/translations/main.i18n.json").is_file()
+            )
 
     def test_missing_git_welcome_uses_harmony_tools(self):
         patch_text = (PATCH_ROOT / "0019-VSCode2theMoon-harmonyos-git-and-zero-v8-askpass.patch").read_text()
@@ -147,6 +164,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
         self.assertIn("harmonyTools.installGitWithBrew", commands)
         self.assertIn("harmonyTools.chooseGitExecutable", commands)
         self.assertIn("harmonyTools.useHarmonybrewGit", commands)
+        self.assertIn("harmonyTools.useHarmonybrewCodex", commands)
+        self.assertIn("harmonyTools.installCodexWithBrew", commands)
+        self.assertIn("harmonyTools.chooseCodexExecutable", commands)
 
         if _has_app_root():
             manifest_path = APP_ROOT / "extensions/harmony-tools/package.json"
@@ -283,13 +303,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.121.0-h1.0.008"', app_config)
-        self.assertIn('"versionCode": 1000009', app_config)
+        self.assertIn('"versionName": "1.121.0-h1.0.009"', app_config)
+        self.assertIn('"versionCode": 1000010', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.121.0-h1.0.008")
+            self.assertEqual(package["version"], "1.121.0-h1.0.009")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.121.0-h1.0.008")
+            self.assertEqual(product["version"], "1.121.0-h1.0.009")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())
@@ -326,6 +346,112 @@ class DevelopmentFeatureTests(unittest.TestCase):
             call_index = main_source.index("cleanupStaleCachesOnUpgradeSync(userDataPath")
             for constant in ("UPGRADE_VERSION_MARKER", "UPGRADE_DIAG_LOG", "REGENERABLE_CACHE_DIRS"):
                 self.assertLess(main_source.index(f"const {constant} ="), call_index, constant)
+
+    def test_arkts_new_window_is_synchronous_bounded_and_diagnostic(self):
+        adapter_path = HAP_ROOT / "web_engine/src/main/ets/adapter/AppWindowAdapter.ets"
+        adapter = adapter_path.read_text()
+        create_section = adapter.split("  createWindow(param: NewWindowParam)", 1)[1].split("  closeWindow(id: number)", 1)[0]
+
+        self.assertIn("proxy.isUIAbility()", create_section)
+        self.assertIn("mainWindowCount >= 3", create_section)
+        self.assertIn("this.ctxAdapter.getActiveContext()", create_section)
+        self.assertIn("LaunchHelper.LaunchWithOptions(activeContext, want, options)", create_section)
+        self.assertIn("Math.max(400, Math.round(", create_section)
+        self.assertIn("Math.max(300, Math.round(", create_section)
+        self.assertIn("Number.isFinite(left)", create_section)
+        self.assertIn("Number.isFinite(top)", create_section)
+        self.assertIn("WindowDiagLog.append", create_section)
+        for forbidden in (
+            "createPixelMap",
+            "processMode",
+            "startupVisibility",
+            "startWindowIcon",
+            "startWindowBackgroundColor",
+        ):
+            self.assertNotIn(forbidden, create_section)
+
+        logger_path = HAP_ROOT / "web_engine/src/main/ets/utils/WindowDiagLog.ets"
+        self.assertTrue(logger_path.is_file(), "Shared window diagnostic logger is missing")
+        logger = logger_path.read_text()
+        self.assertIn("window-diag.log", logger)
+        self.assertIn("fs.OpenMode.APPEND", logger)
+        self.assertIn("fs.writeSync", logger)
+
+        for profile_rel in ("electron/build-profile.json5", "web_engine/build-profile.json5"):
+            profile_text = (HAP_ROOT / profile_rel).read_text()
+            self.assertNotIn('"enable": true', profile_text, f"Obfuscation breaks NAPI bindings in {profile_rel}")
+
+        launch_helper = (HAP_ROOT / "web_engine/src/main/ets/utils/LaunchHelper.ets").read_text()
+        self.assertIn("WindowDiagLog.append", launch_helper)
+        self.assertIn("startAbility success", launch_helper)
+        self.assertIn("startAbility failed", launch_helper)
+        self.assertIn("error.code", launch_helper)
+
+    def test_entry_pages_use_multi_window_shared_storage(self):
+        for relative_path in (
+            "electron/src/main/ets/pages/NodeHandleWindow.ets",
+            "electron/src/main/ets/pages/Index.ets",
+        ):
+            page = (HAP_ROOT / relative_path).read_text()
+            self.assertIn("@Entry({ useSharedStorage: true })", page)
+            self.assertNotIn("LocalStorage.getShared()", page)
+            self.assertNotIn("@Entry(storage)", page)
+
+    def test_browser_process_starts_only_once_across_node_windows(self):
+        component = (HAP_ROOT / "web_engine/src/main/ets/components/WebNodeHandleWindow.ets").read_text()
+        guard = "if (!WebNodeHandleWindow.browserStarted)"
+        self.assertIn("private static browserStarted: boolean = false", component)
+        self.assertIn(guard, component)
+        self.assertIn("WebNodeHandleWindow.browserStarted = true", component)
+        self.assertIn("this.nativeContext.runBrowser(vec_args)", component)
+        for registration in (
+            "this.nodeHandleManager.addNodeContent(this.xComponentId, this.nodeContent)",
+            "this.nativeContext.OnAbilityStartedCB(this.xComponentId)",
+            "this.contextAdapter.setActiveWindow(this.xComponentId)",
+            "this.abilityManager.addMessageBox({",
+        ):
+            self.assertLess(component.index(registration), component.index(guard), registration)
+
+    def test_arkts_window_lifecycle_tracks_active_window_and_cleans_up(self):
+        ability = (HAP_ROOT / "web_engine/src/main/ets/ability/WebAbility.ets").read_text()
+        self.assertIn("window.WindowEventType.WINDOW_ACTIVE", ability)
+        self.assertIn("window.WindowEventType.WINDOW_SHOWN", ability)
+        self.assertIn("this.contextAdapter?.setActiveWindow(this.xcomponentId)", ability)
+        self.assertIn("this.abilityManager?.removeMessageBox(this.xcomponentId)", ability)
+        self.assertIn("WindowDiagLog.append", ability)
+        self.assertIn("this.nativeContext.OnWindowEvent(this.xcomponentId, WebAbility.WINDOW_CLOSE)", ability)
+
+        stage = (HAP_ROOT / "web_engine/src/main/ets/application/WebAbilityStage.ets").read_text()
+        self.assertIn("want.parameters?.instanceKey", stage)
+        self.assertIn("WindowDiagLog.append", stage)
+        self.assertIn("onAcceptWant", stage)
+
+    def test_ohos_patch_limits_new_windows_and_keeps_them_visible(self):
+        patch_path = PATCH_ROOT / "0021-VSCode2theMoon-enable-multi-window-with-limit.patch"
+        self.assertTrue(patch_path.is_file(), "VS Code multi-window patch 0021 is missing")
+        patch_text = patch_path.read_text()
+        self.assertIn("src/vs/platform/windows/electron-main/windowsMainService.ts", patch_text)
+        self.assertIn("src/vs/platform/windows/electron-main/windows.ts", patch_text)
+        self.assertIn("const MAX_OHOS_WINDOWS = 3", patch_text)
+        limit_check = "isOhos && this.getWindowCount() >= MAX_OHOS_WINDOWS"
+        self.assertIn(limit_check, patch_text)
+        self.assertLess(
+            patch_text.index(limit_check),
+            patch_text.index("const state = this.windowsStateHandler.getNewWindowState(configuration)"),
+        )
+        if _has_vscode_root():
+            main_source = (VSCODE_ROOT / "src/vs/platform/windows/electron-main/windowsMainService.ts").read_text()
+            self.assertLess(main_source.index(limit_check), main_source.index("this.instantiationService.createInstance(CodeWindow"))
+        self.assertIn("this.dialogMainService.showMessageBox", patch_text)
+        self.assertIn("up to 3 windows", patch_text)
+        self.assertIn("activeWindow.focus()", patch_text)
+        self.assertIn("return activeWindow", patch_text)
+        self.assertIn("options.show = true", patch_text)
+        self.assertIn("options.x = windowState.x + 32", patch_text)
+        self.assertIn("options.y = windowState.y + 32", patch_text)
+
+        restore_patch = (PATCH_ROOT / "0010-OHCodium-restore-a-single-window-on-OpenHarmony.patch").read_text()
+        self.assertIn("restoreWindows = 'one'", restore_patch)
 
     def test_openharmony_pack_excludes_sourcemaps_and_includes_window_icon(self):
         patch_text = (PATCH_ROOT / "0003-OHCodium-add-OpenHarmony-app-only-build-target.patch").read_text()
@@ -479,6 +605,8 @@ class DevelopmentFeatureTests(unittest.TestCase):
             VSCODE_ROOT / "src/vs/workbench/contrib/authentication/browser/authentication.contribution.ts",
             VSCODE_ROOT / "extensions/git/src/askpass.ts",
             VSCODE_ROOT / "build/gulpfile.vscode.ts",
+            VSCODE_ROOT / "src/vs/platform/windows/electron-main/windowsMainService.ts",
+            VSCODE_ROOT / "src/vs/platform/windows/electron-main/windows.ts",
         ]
         for file_path in files:
             data = file_path.read_bytes()
@@ -507,6 +635,43 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertTrue(manifest_path.is_file(), "GitHub authentication extension is missing")
             product = json.loads((APP_ROOT / "product.json").read_text())
             self.assertEqual(product["urlProtocol"], "vscode2themoon")
+
+    def test_codex_cli_fallback_helper_is_packaged(self):
+        source = (REPO_ROOT / "third_party/harmony-tools/tool-manager.js").read_text()
+        self.assertIn("openai.chatgpt", source)
+        self.assertIn("cliExecutable", source)
+        self.assertIn("startCodexFailureMonitor", source)
+        self.assertIn("promptCodexCliFallback", source)
+        self.assertIn("harmonybrewCodexPath", source)
+        self.assertIn("一键指向 Harmonybrew Codex", source)
+        if _has_app_root():
+            packaged = (APP_ROOT / "extensions/harmony-tools/tool-manager.js").read_text()
+            self.assertEqual(packaged, source)
+
+    def test_zh_hans_language_pack_is_bundled_and_default(self):
+        vsix_path = REPO_ROOT / "third_party/vsix/MS-CEINTL.vscode-language-pack-zh-hans-1.121.0.vsix"
+        self.assertTrue(vsix_path.is_file(), "Simplified Chinese language pack VSIX is not vendored")
+        with zipfile.ZipFile(vsix_path) as package:
+            names = package.namelist()
+            self.assertIn("extension/package.json", names)
+            self.assertIn("extension/translations/main.i18n.json", names)
+
+        patch_text = (PATCH_ROOT / "0022-VSCode2theMoon-default-zh-cn-locale.patch").read_text()
+        self.assertIn("ensureBuiltinLanguagePacksSync", patch_text)
+        self.assertIn("vscode-language-pack-zh-hans", patch_text)
+        self.assertIn("return isOhos ? 'zh-cn' : undefined;", patch_text)
+
+        if _has_vscode_root():
+            main_source = (VSCODE_ROOT / "src/main.ts").read_text()
+            self.assertIn("ensureBuiltinLanguagePacksSync(userDataPath)", main_source)
+            self.assertIn("return isOhos ? 'zh-cn' : undefined;", main_source)
+
+        if _has_app_root():
+            zh_dir = APP_ROOT / "extensions/vscode-language-pack-zh-hans"
+            self.assertTrue((zh_dir / "package.json").is_file(), "Built-in zh-cn pack missing in APP_ROOT")
+            self.assertTrue((zh_dir / "translations/main.i18n.json").is_file())
+            manifest = json.loads((zh_dir / "package.json").read_text())
+            self.assertEqual(manifest["version"], "1.121.0")
 
     def test_remote_ssh_license_is_vendored(self):
         vsix_path = REPO_ROOT / "third_party/vsix/jeanp413.open-remote-ssh-0.6.2.vsix"

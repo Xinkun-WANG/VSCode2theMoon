@@ -14,6 +14,7 @@ import { ConfigurationConstant, Configuration } from '@kit.AbilityKit';
 import { NativeThemeAdapter } from '../adapter/NativeThemeAdapter'
 import Inject from '../common/InjectModule';
 import { UpgradeCleanup } from '../utils/UpgradeCleanup';
+import { WindowDiagLog } from '../utils/WindowDiagLog';
 
 const DELAYED_TIME = 0;
 export class WebAbilityStage extends AbilityStage {
@@ -30,7 +31,7 @@ export class WebAbilityStage extends AbilityStage {
   onAcceptWant(want: Want): string {
     let instanceKey = want.parameters?.instanceKey;
     if (instanceKey) {
-      return instanceKey.toString();
+      return this.logAcceptedWant(want, instanceKey.toString());
     }
 
     if (want.parameters?.openInNewWindow) {
@@ -40,17 +41,17 @@ export class WebAbilityStage extends AbilityStage {
         CommandType.kGetNextWidgetId, { url: want.uri });
       let widgetId = result?.widget_Id;
       WebAbilityStage.X_COMPONENT_ID = ConfigData.WINDOW_PREFIX + widgetId;
-      return ConfigData.WINDOW_PREFIX + widgetId;
+      return this.logAcceptedWant(want, ConfigData.WINDOW_PREFIX + widgetId);
     }
     
     if (GlobalThisHelper.isLaunched()) {
       let widgetId = this.nativeContext?.GetLastActiveWidgetId();
       if (widgetId) {
-        return ConfigData.WINDOW_PREFIX + widgetId;
+        return this.logAcceptedWant(want, ConfigData.WINDOW_PREFIX + widgetId);
       }
     }
     this.context.getApplicationContext().tempDir;
-    return ConfigData.DEFAULT_WINDOW_ID;
+    return this.logAcceptedWant(want, ConfigData.DEFAULT_WINDOW_ID);
   }
 
   onPrepareTermination(): AbilityConstant.PrepareTermination {
@@ -62,6 +63,11 @@ export class WebAbilityStage extends AbilityStage {
     if (config.colorMode !== undefined) {
       this.nativeThemeAdapter?.setSystemNativeTheme(config.colorMode);
     }
+  }
+
+  private logAcceptedWant(want: Want, key: string): string {
+    WindowDiagLog.append(this.context.filesDir, `onAcceptWant want=${JSON.stringify(want)}, key=${key}`);
+    return key;
   }
 
   private runTaskAsync() {

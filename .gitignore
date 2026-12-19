@@ -3,6 +3,8 @@
 
 # Local editor and temporary files.
 .vscode/
+/.hvigor/
+/.planning/
 *.log
 *.tmp
 **/__pycache__/

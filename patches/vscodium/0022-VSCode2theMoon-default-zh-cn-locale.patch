@@ -1,0 +1,154 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: default to Simplified Chinese with built-in language pack
+
+Default display locale to zh-cn on OpenHarmony when the user has not explicitly
+configured a locale in CLI args or argv.json, and seed languagepacks.json from
+the bundled vscode-language-pack-zh-hans extension before resolving NLS so first
+launch and overwrite upgrades render in Simplified Chinese immediately while
+still allowing users to switch back to English via Configure Display Language.
+
+Depends on:
+  0001-OHCodium-add-OpenHarmony-platform-identification.patch
+  0014-OHCodium-load-native-runtime-from-HAP.patch
+  0016-VSCode2theMoon-harden-upgrade-cache-and-nls.patch
+---
+
+diff --git a/src/main.ts b/src/main.ts
+index 014cd27..a178720 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -6,6 +6,7 @@
+ import * as path from 'node:path';
+ import * as fs from 'original-fs';
+ import * as os from 'node:os';
++import * as crypto from 'node:crypto';
+ import { createRequire } from 'node:module';
+ import { performance } from 'node:perf_hooks';
+ import { configurePortable } from './bootstrap-node.js';
+@@ -165,6 +166,9 @@ let nlsConfigurationPromise: Promise<INLSConfiguration> | undefined = undefined;
+ const osLocale = processZhLocale((app.getPreferredSystemLanguages()?.[0] ?? 'en').toLowerCase());
+ const userLocale = getUserDefinedLocale(argvConfig);
+ if (userLocale) {
++	if (isOhos) {
++		ensureBuiltinLanguagePacksSync(userDataPath);
++	}
+ 	nlsConfigurationPromise = resolveNLSConfiguration({
+ 		userLocale,
+ 		osLocale,
+@@ -182,7 +186,7 @@ if (userLocale) {
+ // Pseudo Language Language Pack is being used.
+ // In that case, use `en` as the Electron locale.
+ 
+-if (process.platform === 'win32' || process.platform === 'linux') {
++if (process.platform === 'win32' || process.platform === 'linux' || isOhos) {
+ 	const electronLocale = (!userLocale || userLocale === 'qps-ploc') ? 'en' : userLocale;
+ 	app.commandLine.appendSwitch('lang', electronLocale);
+ }
+@@ -843,13 +847,106 @@ async function resolveNlsConfiguration(): Promise<INLSConfiguration> {
+  * the language bundles have lower case language tags and we always lower case
+  * the locale we receive from the user or OS.
+  */
++function ensureBuiltinLanguagePacksSync(dataDir: string): void {
++	try {
++		const extDir = path.join(path.dirname(import.meta.dirname), 'extensions', 'vscode-language-pack-zh-hans');
++		const manifestPath = path.join(extDir, 'package.json');
++		if (!fs.existsSync(manifestPath)) {
++			return;
++		}
++		const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
++			publisher?: string;
++			name?: string;
++			version?: string;
++			contributes?: {
++				localizations?: Array<{
++					languageId?: string;
++					languageName?: string;
++					localizedLanguageName?: string;
++					translations?: Array<{ id?: string; path?: string }>;
++				}>;
++			};
++		};
++		const localizations = manifest.contributes?.localizations;
++		if (!Array.isArray(localizations) || localizations.length === 0) {
++			return;
++		}
++		const publisher = manifest.publisher ?? 'ms-ceintl';
++		const name = manifest.name ?? 'vscode-language-pack-zh-hans';
++		const version = manifest.version ?? '1.0.0';
++		const extensionId = `${publisher}.${name}`.toLowerCase();
++
++		const languagePacksPath = path.join(dataDir, 'languagepacks.json');
++		let languagePacks: Record<string, {
++			hash?: string;
++			label?: string;
++			extensions?: Array<{ extensionIdentifier: { id: string }; version: string }>;
++			translations?: Record<string, string>;
++		}> = {};
++		if (fs.existsSync(languagePacksPath)) {
++			try {
++				const parsed = JSON.parse(fs.readFileSync(languagePacksPath, 'utf8'));
++				if (parsed && typeof parsed === 'object') {
++					languagePacks = parsed;
++				}
++			} catch {
++				languagePacks = {};
++			}
++		}
++
++		let dirty = false;
++		for (const loc of localizations) {
++			if (typeof loc.languageId !== 'string' || !Array.isArray(loc.translations) || loc.translations.length === 0) {
++				continue;
++			}
++			const languageId = loc.languageId.toLowerCase();
++			const existingEntry = languagePacks[languageId];
++			const existingCorePath = existingEntry?.translations?.['vscode'];
++			const hash = crypto.createHash('md5').update(extensionId).update(version).digest('hex');
++			if (typeof existingCorePath === 'string' && fs.existsSync(existingCorePath) &&
++				(!existingCorePath.startsWith(extDir) || existingEntry?.hash === hash)) {
++				continue;
++			}
++			const translations: Record<string, string> = {};
++			for (const entry of loc.translations) {
++				if (typeof entry.id === 'string' && typeof entry.path === 'string') {
++					translations[entry.id] = path.join(extDir, entry.path);
++				}
++			}
++			if (!translations['vscode'] || !fs.existsSync(translations['vscode'])) {
++				continue;
++			}
++			languagePacks[languageId] = {
++				hash,
++				label: loc.localizedLanguageName ?? loc.languageName,
++				extensions: [{ extensionIdentifier: { id: extensionId }, version }],
++				translations
++			};
++			dirty = true;
++		}
++
++		if (dirty) {
++			if (!fs.existsSync(dataDir)) {
++				fs.mkdirSync(dataDir, { recursive: true });
++			}
++			fs.writeFileSync(languagePacksPath, JSON.stringify(languagePacks), 'utf8');
++		}
++	} catch {
++		// Never block startup if built-in language pack seeding fails.
++	}
++}
++
+ function getUserDefinedLocale(argvConfig: IArgvConfig): string | undefined {
+ 	const locale = args['locale'];
+ 	if (locale) {
+ 		return locale.toLowerCase(); // a directly provided --locale always wins
+ 	}
+ 
+-	return typeof argvConfig?.locale === 'string' ? argvConfig.locale.toLowerCase() : undefined;
++	if (typeof argvConfig?.locale === 'string') {
++		return argvConfig.locale.toLowerCase();
++	}
++
++	return isOhos ? 'zh-cn' : undefined;
+ }
+ 
+ //#endregion

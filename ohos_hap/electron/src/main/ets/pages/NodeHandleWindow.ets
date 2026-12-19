@@ -36,8 +36,7 @@ import LogUtil from 'web_engine/src/main/ets/utils/LogUtil';
 const TAG: string = 'NodeHandleWindow';
 
 CustomChildProcess.toString();
-let storage = LocalStorage.getShared();
-@Entry(storage)
+@Entry({ useSharedStorage: true })
 @Component
 struct NodeHandleWindow {
   @LocalStorageProp('statusBarHeight') statusBarHeight: number = 0;

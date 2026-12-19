@@ -10,32 +10,17 @@ diff --git a/src/main.ts b/src/main.ts
 index 497eb26b..014cd27c 100644
 --- a/src/main.ts
 +++ b/src/main.ts
-@@ -12,8 +12,9 @@ import { configurePortable } from './bootstrap-node.js';
+@@ -12,9 +12,9 @@ import { configurePortable } from './bootstrap-node.js';
  import { bootstrapESM } from './bootstrap-esm.js';
  import { app, protocol, crashReporter, Menu, contentTracing } from 'electron';
  import minimist from 'minimist';
 -import { product } from './bootstrap-meta.js';
 +import { product, pkg } from './bootstrap-meta.js';
  import { parse } from './vs/base/common/jsonc.js';
-+import { isOhos } from './vs/base/common/platform.js';
+ import { isOhos } from './vs/base/common/platform.js';
  import { getUserDataPath } from './vs/platform/environment/node/userDataPath.js';
  import * as perf from './vs/base/common/performance.js';
  import { resolveNLSConfiguration } from './vs/base/node/nls.js';
-@@ -23,6 +24,14 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
- 
- const require = createRequire(import.meta.url);
- 
-+if (isOhos) {
-+	const hnpBinPath = '/data/app/bin';
-+	const pathEntries = (process.env['PATH'] ?? '').split(path.delimiter).filter(Boolean);
-+	if (!pathEntries.includes(hnpBinPath)) {
-+		process.env['PATH'] = [hnpBinPath, ...pathEntries].join(path.delimiter);
-+	}
-+}
-+
- perf.mark('code/didStartMain');
- 
- perf.mark('code/willLoadMainBundle', {
 @@ -66,6 +75,26 @@ if (process.platform === 'win32') {
  }
  app.setPath('userData', userDataPath);

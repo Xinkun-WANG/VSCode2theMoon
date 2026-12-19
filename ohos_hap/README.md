@@ -11,7 +11,7 @@
 - 已包含：`electron` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、VSCode2theMoon 品牌图标。
 - 已包含四个私有 HNP：`electron.hnp`、`rg.hnp`、`unzip.hnp` 和 `openssh.hnp`。
 - 未包含：VSCodium 的 `resources/app`、可选的大型 `development-tools.hnp`（可用 `../scripts/package-development-tools.py` 按需构建）。
-- 源码补丁位于 `../patches/vscodium/`（`0001`–`0020`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
+- 源码补丁位于 `../patches/vscodium/`（`0001`–`0022`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
 
 ## 注入 VSCodium
 
@@ -63,7 +63,7 @@ web_engine/src/main/resources/resfile/resources/app/node_modules/
 devecocli build --product default --build-mode debug
 ```
 
-发布前改用 `release` 构建，并检查签名、ACL 权限、HNP 版本以及所有 OpenHarmony 原生模块的 ABI。
+注意：`electron` 与 `web_engine` 的 `build-profile.json5` 已关闭 ArkGuard 混淆（`ruleOptions.enable: false`），请勿重新开启属性/导出混淆，否则会重命名 `WebAbilityStage` / `OnAbilityStartedCB` 等 NAPI 桥接符号导致启动闪退；如需打包发布产物，建议继续使用 `debug` 模式构建并配合 `../scripts/hnp-postprocess.py` 后处理，再检查签名、ACL 权限、HNP 版本以及所有 OpenHarmony 原生模块的 ABI。
 
 ## Git 仓库边界
 

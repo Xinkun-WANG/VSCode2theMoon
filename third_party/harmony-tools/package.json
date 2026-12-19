@@ -32,6 +32,18 @@
       {
         "command": "harmonyTools.signInWithGitHub",
         "title": "Harmony Tools: Sign in to GitHub"
+      },
+      {
+        "command": "harmonyTools.useHarmonybrewCodex",
+        "title": "Harmony Tools: Use Harmonybrew Codex CLI"
+      },
+      {
+        "command": "harmonyTools.installCodexWithBrew",
+        "title": "Harmony Tools: Install Codex CLI with Harmonybrew"
+      },
+      {
+        "command": "harmonyTools.chooseCodexExecutable",
+        "title": "Harmony Tools: Choose Local Codex CLI Executable"
       }
     ],
     "views": {

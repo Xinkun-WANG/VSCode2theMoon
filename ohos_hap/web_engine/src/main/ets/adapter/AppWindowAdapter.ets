@@ -7,11 +7,10 @@ import AbilityConstant from '@ohos.app.ability.AbilityConstant';
 import bundleManager from '@ohos.bundle.bundleManager';
 import { BusinessError } from '@ohos.base';
 import common from '@ohos.app.ability.common';
-import { ConfigurationConstant, contextConstant, StartOptions } from '@kit.AbilityKit';
+import { ConfigurationConstant, StartOptions } from '@kit.AbilityKit';
 import { display, NodeContent, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { DeviceInfoAdapter } from './DeviceInfoAdapter';
-import { image } from '@kit.ImageKit';
 import { NodeHandleManager } from '../common/NodeHandleManager';
 import Want from '@ohos.app.ability.Want';
 
@@ -22,6 +21,7 @@ import { IStyleData, IUpdateStyle, WindowStyle } from '../common/WindowStyle';
 import LaunchHelper from '../utils/LaunchHelper';
 import LogMethod from '../common/LogDecorator';
 import LogUtil from '../utils/LogUtil';
+import { WindowDiagLog } from '../utils/WindowDiagLog';
 import { AbilityType, kAbilityMap, NewWindowParam, PointCoordinate, WindowType, WindowBound, WindowPreferences, ILoginInfo, ILogin } from "../interface/CommonInterface"
 
 const TAG: string = 'AppWindow';
@@ -34,7 +34,6 @@ export class AppWindowAdapter extends BaseAdapter {
                         bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_METADATA;
   private queryWindowNum: number = 10;  
   private ctxAdapter: ContextAdapter;
-  private defaultBackgroundColor: string = '#00000000';
   private loginWindow: window.Window | null = null;
   private deviceInfoAdapter: DeviceInfoAdapter;
   private nodeHandleManager: NodeHandleManager;
@@ -67,7 +66,19 @@ export class AppWindowAdapter extends BaseAdapter {
 
   @LogMethod
   createWindow(param: NewWindowParam) {
+    const activeContext = this.ctxAdapter.getActiveContext();
+    const filesDir = (activeContext as common.UIAbilityContext)?.filesDir;
     LogUtil.info(TAG, `[ohoswindow] in AppWindowAdapter createWindow, param is ${JSON.stringify(param)}`);
+    WindowDiagLog.append(filesDir, `createWindow param=${JSON.stringify(param)}`);
+
+    // The main process also enforces this limit; keep an ArkTS hard stop as a final guard.
+    const mainWindowCount = this.abilityManager.getProxyList().filter((proxy) => proxy.isUIAbility()).length;
+    if (mainWindowCount >= 3) {
+      LogUtil.warn(TAG, `[ohoswindow] Refusing to create a fourth window: ${param.window_id}`);
+      WindowDiagLog.append(filesDir, `createWindow rejected: window limit=3, id=${param.window_id}`);
+      return;
+    }
+
     let abilityName: string = kAbilityMap.get(param.ability_type) ?? 'EntryAbility';
     const want: Want = {
       bundleName: this.bundleName,
@@ -93,34 +104,33 @@ export class AppWindowAdapter extends BaseAdapter {
     const windowProp = windowClass?.getWindowProperties();
     let leftBorder: number = param.hide_title_bar ? 0 : windowProp?.drawableRect.left || 0;
     let topBorder: number = param.hide_title_bar ? 0 : windowProp?.drawableRect.top || 0;
-    let imagePixelMap: image.PixelMap;
-    let color = new ArrayBuffer(0);
+    const width = Number.isFinite(param.bounds.width)
+      ? Math.max(400, Math.round(param.bounds.width + leftBorder + leftBorder))
+      : 400;
+    const height = Number.isFinite(param.bounds.height)
+      ? Math.max(300, Math.round(param.bounds.height + leftBorder + topBorder))
+      : 300;
+    const left = param.bounds.left - leftBorder;
+    const top = param.bounds.top - topBorder;
+    const options: StartOptions = {
+      windowWidth: width,
+      windowHeight: height
+    };
+    if (Number.isFinite(left)) {
+      options.windowLeft = Math.round(left);
+    }
+    if (Number.isFinite(top)) {
+      options.windowTop = Math.round(top);
+    }
+    if (param.is_panel) {
+      options.windowMode = AbilityConstant.WindowMode.WINDOW_MODE_FULLSCREEN;
+    }
+    if (param.display_id != -1) {
+      options.displayId = param.display_id;
+    }
 
-    image.createPixelMap(color, {
-      size: {
-        height: param.bounds.height + leftBorder + topBorder,
-        width: param.bounds.width + leftBorder + leftBorder,
-      }
-    }).then((data) => {
-      imagePixelMap = data;
-      let options: StartOptions = {
-        processMode: contextConstant.ProcessMode.ATTACH_TO_STATUS_BAR_ITEM,
-        startupVisibility: param.show ? contextConstant.StartupVisibility.STARTUP_SHOW : contextConstant.StartupVisibility.STARTUP_HIDE,
-        windowLeft: param.bounds.left - leftBorder,
-        windowTop: param.bounds.top - topBorder,
-        windowWidth: param.bounds.width + leftBorder + leftBorder,
-        windowHeight: param.bounds.height + leftBorder + topBorder,
-        startWindowIcon: imagePixelMap,
-        startWindowBackgroundColor: this.defaultBackgroundColor
-      }
-      if (param.is_panel) {
-        options.windowMode = AbilityConstant.WindowMode.WINDOW_MODE_FULLSCREEN;
-      }
-      if (param.display_id != -1) {
-        options.displayId = param.display_id;
-      }
-      LaunchHelper.LaunchWithOptions(this.ctxAdapter.getActiveContext(), want, options);
-    })
+    WindowDiagLog.append(filesDir, `startAbility want=${JSON.stringify(want)}, options=${JSON.stringify(options)}`);
+    LaunchHelper.LaunchWithOptions(activeContext, want, options);
   }
 
   @LogMethod
