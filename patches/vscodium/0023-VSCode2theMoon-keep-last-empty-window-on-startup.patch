@@ -1,0 +1,19 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] Keep the selected empty window on OpenHarmony startup
+
+Patch 0010 skips bulk hot-exit recovery on OpenHarmony. When the last
+window has a backup path, getPathsToOpen already selected that backup
+instead of requesting a fresh empty window. Clearing it leaves doOpen
+with no work and the initial Ability blank until another launch.
+
+diff --git a/src/vs/platform/windows/electron-main/windowsMainService.ts b/src/vs/platform/windows/electron-main/windowsMainService.ts
+--- a/src/vs/platform/windows/electron-main/windowsMainService.ts
++++ b/src/vs/platform/windows/electron-main/windowsMainService.ts
+@@ -413,6 +413,6 @@
+ 			// Empty windows with backups are always restored
+ 			emptyWindowsWithBackupsToRestore.push(...this.backupMainService.getEmptyWindowBackups());
+-		} else {
++		} else if (!openConfig.initialStartup) {
+ 			emptyWindowsWithBackupsToRestore.length = 0;
+ 		}
+

@@ -7,8 +7,8 @@ Use VSCode2theMoon for the generated product identity and local application
 storage/protocol names. Keep upstream license, documentation and release
 URLs until the community repository is finalized.
 ---
- product.json | 38 +++++++++++++++++++-------------------
- 1 file changed, 19 insertions(+), 19 deletions(-)
+ product.json | 36 ++++++++++++++++++------------------
+ 1 file changed, 18 insertions(+), 18 deletions(-)
 
 diff --git a/product.json b/product.json
 --- a/product.json
@@ -30,13 +30,12 @@ diff --git a/product.json b/product.json
    "licenseName": "MIT",
 @@ -13,8 +13,8 @@
    "serverLicensePrompt": "",
--  "serverApplicationName": "codium-server",
+   "serverApplicationName": "codium-server",
 -  "serverDataFolderName": ".vscodium-server",
 -  "tunnelApplicationName": "codium-tunnel",
 -  "win32DirName": "VSCodium",
 -  "win32NameVersion": "VSCodium",
 -  "win32RegValueName": "VSCodium",
-+  "serverApplicationName": "vscode2themoon-server",
 +  "serverDataFolderName": ".vscode2themoon-server",
 +  "tunnelApplicationName": "vscode2themoon-tunnel",
 +  "win32DirName": "VSCode2theMoon",

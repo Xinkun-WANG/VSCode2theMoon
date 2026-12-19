@@ -49,7 +49,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_reproducible_patches_are_complete_and_clean(self):
         patches = sorted(PATCH_ROOT.glob("*.patch"))
-        self.assertEqual(len(patches), 22, "Expected numbered patches 0001..0022")
+        self.assertEqual(len(patches), 23, "Expected numbered patches 0001..0023")
         for idx, patch in enumerate(patches, start=1):
             self.assertTrue(
                 patch.name.startswith(f"{idx:04d}-"),
@@ -68,7 +68,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
         path_additions = [patch.name for patch in patches if hnp_path_setup in patch.read_text(encoding="utf-8")]
         self.assertEqual(path_additions, ["0014-OHCodium-load-native-runtime-from-HAP.patch"])
 
-        for prefix in ("0016-", "0017-", "0018-", "0019-", "0020-", "0021-", "0022-"):
+        for prefix in ("0016-", "0017-", "0018-", "0019-", "0020-", "0021-", "0022-", "0023-"):
             matches = list(PATCH_ROOT.glob(f"{prefix}*.patch"))
             self.assertEqual(len(matches), 1)
             data = matches[0].read_bytes()
@@ -88,9 +88,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 json.dumps({"name": "code-oss-dev", "version": "1.121.03429"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.121.0-h1.0.009")
+            self.assertEqual(summary["syncedVersion"], "1.121.0-h1.0.017")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.121.0-h1.0.009")
+            self.assertEqual(pkg["version"], "1.121.0-h1.0.017")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -108,12 +108,17 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertEqual(ssh_manifest["publisher"], "jeanp413")
             self.assertEqual(ssh_manifest["version"], "0.6.2")
             props = ssh_manifest["contributes"]["configuration"]["properties"]
+            self.assertEqual(props["remote.SSH.localServerDownload"]["default"], "auto")
+            self.assertEqual(props["remote.SSH.slowDownloadThreshold"]["default"], 500)
+            self.assertEqual(props["remote.SSH.serverDownloadMirror"]["default"], "")
+            self.assertTrue((fake_app / "extensions/open-remote-ssh/lib/ssh2-cache.cjs").is_file())
+            self.assertTrue((fake_app / "extensions/open-remote-ssh/lib/ssh2-download.cjs").is_file())
             self.assertEqual(props["remote.SSH.serverBinaryName"]["default"], "codium-server")
-            self.assertEqual(props["remote.SSH.serverVersion"]["default"], "1.121.03429")
-            self.assertEqual(props["remote.SSH.serverValidation"]["default"], "skip")
+            self.assertEqual(props["remote.SSH.serverVersion"]["default"], "match")
+            self.assertEqual(props["remote.SSH.serverValidation"]["default"], "strict")
             self.assertEqual(
                 props["remote.SSH.serverDownloadUrlTemplate"]["default"],
-                "https://github.com/VSCodium/vscodium/releases/download/${version}${release}/vscodium-reh-${os}-${arch}-${version}${release}.tar.gz",
+                "https://github.com/VSCodium/vscodium/releases/download/1.121.03429/vscodium-reh-${os}-${arch}-1.121.03429.tar.gz",
             )
             askpass_sh = fake_app / "extensions/open-remote-ssh/lib/native/askpass.sh"
             self.assertTrue(askpass_sh.stat().st_mode & 0o111)
@@ -206,18 +211,30 @@ class DevelopmentFeatureTests(unittest.TestCase):
         self.assertEqual(manifest["name"], "open-remote-ssh")
         self.assertEqual(manifest["version"], "0.6.2")
 
+    def test_reject_code_oss_commit_before_installing_remote_ssh(self):
+        helper = _load_module("prepare_tree", REPO_ROOT / "scripts/prepare-vscode2themoon-tree.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            (app / "product.json").write_text(json.dumps({"commit": "987c9597516278c9fcf10d963a0592ce1384ab93"}))
+            with self.assertRaisesRegex(SystemExit, "Remote-SSH requires VSCodium build"):
+                helper.install_bundled_extensions(app)
+            self.assertFalse((app / "extensions").exists())
+
     def test_remote_ssh_uses_matching_vscodium_server(self):
         if not _has_app_root():
             self.skipTest("resources/app is generated during build")
         manifest_path = APP_ROOT / "extensions/open-remote-ssh/package.json"
         manifest = json.loads(manifest_path.read_text())
         properties = manifest["contributes"]["configuration"]["properties"]
-        self.assertEqual(properties["remote.SSH.serverBinaryName"]["default"], "codium-server")
-        self.assertEqual(properties["remote.SSH.serverVersion"]["default"], "1.121.03429")
-        self.assertEqual(properties["remote.SSH.serverValidation"]["default"], "skip")
+        product = json.loads((APP_ROOT / "product.json").read_text())
+        self.assertEqual(product["commit"], "824c4c46a288b839f13b24022655329c2aeb9f81")
+        self.assertEqual(product["serverApplicationName"], "codium-server")
+        self.assertEqual(properties["remote.SSH.serverBinaryName"]["default"], product["serverApplicationName"])
+        self.assertEqual(properties["remote.SSH.serverVersion"]["default"], "match")
+        self.assertEqual(properties["remote.SSH.serverValidation"]["default"], "strict")
         self.assertEqual(
             properties["remote.SSH.serverDownloadUrlTemplate"]["default"],
-            "https://github.com/VSCodium/vscodium/releases/download/${version}${release}/vscodium-reh-${os}-${arch}-${version}${release}.tar.gz",
+            "https://github.com/VSCodium/vscodium/releases/download/1.121.03429/vscodium-reh-${os}-${arch}-1.121.03429.tar.gz",
         )
 
     def test_openssh_hnp_uses_native_packaging_format(self):
@@ -303,13 +320,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.121.0-h1.0.009"', app_config)
-        self.assertIn('"versionCode": 1000010', app_config)
+        self.assertIn('"versionName": "1.121.0-h1.0.017"', app_config)
+        self.assertIn('"versionCode": 1000018', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.121.0-h1.0.009")
+            self.assertEqual(package["version"], "1.121.0-h1.0.017")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.121.0-h1.0.009")
+            self.assertEqual(product["version"], "1.121.0-h1.0.017")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())

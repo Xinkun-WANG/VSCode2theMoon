@@ -37,13 +37,19 @@ ZH_HANS_LANGUAGE_PACK_VSIX = (
 
 NODE_MODULES_PATCH_PREFIXES = ("0013-", "0014-")
 HARMONY_TOOLS_FILES = ("package.json", "tool-manager.js")
+# product.json from the official VSCodium 1.121.03429 REH archive.
+VSCODIUM_SERVER_COMMIT = "824c4c46a288b839f13b24022655329c2aeb9f81"
+VSCODIUM_SERVER_RELEASE = "1.121.03429"
 VSCODIUM_SERVER_DEFAULTS = {
+    "remote.SSH.localServerDownload": "auto",
     "remote.SSH.serverBinaryName": "codium-server",
-    "remote.SSH.serverVersion": "1.121.03429",
-    "remote.SSH.serverValidation": "skip",
+    # Only "match" skips the releases API in open-remote-ssh 0.6.2.
+    # vscode.version lacks the VSCodium build suffix, so pin both URL segments.
+    "remote.SSH.serverVersion": "match",
+    "remote.SSH.serverValidation": "strict",
     "remote.SSH.serverDownloadUrlTemplate": (
-        "https://github.com/VSCodium/vscodium/releases/download/"
-        "${version}${release}/vscodium-reh-${os}-${arch}-${version}${release}.tar.gz"
+        f"https://github.com/VSCodium/vscodium/releases/download/{VSCODIUM_SERVER_RELEASE}/"
+        f"vscodium-reh-${{os}}-${{arch}}-{VSCODIUM_SERVER_RELEASE}.tar.gz"
     ),
 }
 
@@ -183,6 +189,95 @@ def install_open_remote_ssh(
 ) -> Path:
     target = extract_vsix_extension(vsix_path, extensions_dir / "open-remote-ssh")
 
+    # Open Remote SSH 0.6.2 hardcodes "off" for ssh2. Keep native SSH and
+    # PowerShell on their upstream paths and fail loudly if the bundle changes.
+    bundle = target / "lib/extension.js"
+    js = bundle.read_text(encoding="utf-8")
+    hooks = {
+        # Log the selected executable instead of the generated Bash script
+        # (which embeds the secret), and sanitize the response before tracing.
+        'const t=E(n,a);o.trace("Server install command:",t);': (
+            'const t=E(n,a);o.trace("Server executable:",n.serverApplicationName);'
+        ),
+        'i.trace("Server install command stdout:",e.stdout)': (
+            'i.trace("Server install command stdout:",e.stdout.replace(/connectionToken==.*/g,"connectionToken==[redacted]=="))'
+        ),
+        'vscodeServerConfig:v}=await w(A,t,r,n,i,s,c,l,f,d,!1,"off",h)': (
+            'vscodeServerConfig:v}=await w(A,require("./ssh2-download.cjs").template(t),r,n,i,s,c,l,'
+            'f,d,!1,require("./ssh2-download.cjs").mode(),h)'
+        ),
+        'return await e.exec(`echo ${r} | base64 -d | bash -l`)': (
+            'return n.localServerDownload==="off"?await e.exec(`echo ${r} | base64 -d | bash -l`)'
+            ':await require("./ssh2-download.cjs").install(e,t,n,o)'
+        ),
+    }
+    for original, replacement in hooks.items():
+        if js.count(original) != 1:
+            raise SystemExit(f"Unexpected open-remote-ssh 0.6.2 bundle: {original}")
+        js = js.replace(original, replacement)
+    bundle.write_text(js, encoding="utf-8")
+    for helper in ("ssh2-download.cjs", "ssh2-cache.cjs"):
+        shutil.copyfile(REPO_ROOT / "scripts" / helper, target / "lib" / helper)
+
+    # Serialize installs of the same server only. The long-running server must
+    # not inherit the installer's lock if the SSH session ends during startup.
+    setup = target / "lib/scripts/server-setup.sh"
+    script = setup.read_text(encoding="utf-8")
+    reuse = (REPO_ROOT / "scripts/reuse-vscodium-server.sh").read_text(encoding="utf-8")
+    reconnect = (REPO_ROOT / "scripts/reconnect-vscodium-server.sh").read_text(encoding="utf-8")
+    # The original installer locks even a read-only reconnect, and its default
+    # ps query misses a server started from a different SSH session.
+    def replace_section(start: str, end: str, body: str) -> None:
+        nonlocal script
+        if script.count(start) != 1 or script.count(end) != 1:
+            raise SystemExit(f"Unexpected open-remote-ssh script section: {start}")
+        script = script[:script.index(start)] + body + script[script.index(end, script.index(start)):]
+
+    replace_section('LOCKFILE="$TMP_DIR/server_install.lock"', '# Check if platform is supported', '')
+    replace_section('# Try to find if server is already running', 'if [[ -z $SERVER_RUNNING_PROCESS ]]; then',
+                    'release_install_lock\nSERVER_RUNNING_PROCESS=\n'
+                    'if running_server "$SERVER_SCRIPT"; then SERVER_RUNNING_PROCESS=yes; fi\n')
+    if script.count('# Finish server setup') != 1:
+        raise SystemExit("Unexpected open-remote-ssh script ending")
+    script = script.split('# Finish server setup')[0] + 'report_ready\n'
+    replacements = {
+        '  DOWNLOAD_OK=0': (
+            '  if [[ "${MOON_SSH2_TRANSFER:-}" == 1 ]]; then\n'
+            + (REPO_ROOT / "scripts/receive-ssh2-server.sh").read_text(encoding="utf-8")
+            + '\n  else\n  DOWNLOAD_OK=0'
+        ),
+        '  tar -xOf vscode-server.tar.gz': '  fi\n  tar -xOf vscode-server.tar.gz',
+        # The upstream auto branch tests the shell exit status again after
+        # a successful transfer. Success must be zero, as for wget/curl.
+        '      DOWNLOAD_OK=1\n    fi\n\n    if [[ $DOWNLOAD_OK -ne 0 ]]; then': (
+            '      DOWNLOAD_OK=0\n    fi\n\n    if [[ $DOWNLOAD_OK -ne 0 ]]; then'
+        ),
+        'curl --retry 3': 'curl --fail --retry 3',
+        'echo "Error: no tool to download server binary"\n      fail_and_exit 1': (
+            'echo "No remote download tool available"\n      DOWNLOAD_OK=1'
+        ),
+        '    if [[ $DOWNLOAD_OK -ne 0 &&': (
+            '    if [[ $DOWNLOAD_OK == 0 && "$LOCAL_SERVER_DOWNLOAD" == auto ]]; then\n'
+            '      tar -tzf vscode-server.tar.gz >/dev/null 2>&1 || DOWNLOAD_OK=1\n'
+            '    fi\n    if [[ $DOWNLOAD_OK -ne 0 &&'
+        ),
+        '# Check if server script is already installed': reuse,
+        '# adjust platform for vscodium download, if needed': reconnect,
+        # The branded product name used to leak into the fallback configuration
+        # when a reloaded window had not loaded the extension settings yet.
+        'SERVER_APP_NAME="%%SERVER_APP_NAME%%"': (
+            'SERVER_APP_NAME="%%SERVER_APP_NAME%%"\n'
+            'if [[ "$SERVER_APP_NAME" == vscode2themoon-server ]]; then SERVER_APP_NAME=codium-server; fi'
+        ),
+        '  $SERVER_SCRIPT --start-server': '  "$SERVER_SCRIPT" --start-server',
+        '&> $SERVER_LOGFILE &': '3<&- 8>&- 9>&- </dev/null &> "$SERVER_LOGFILE" &',
+    }
+    for original, replacement in replacements.items():
+        if script.count(original) != 1:
+            raise SystemExit(f"Unexpected open-remote-ssh install script: {original}")
+        script = script.replace(original, replacement)
+    setup.write_text(script, encoding="utf-8")
+
     askpass_sh = target / "lib" / "native" / "askpass.sh"
     if askpass_sh.is_file():
         askpass_sh.chmod(askpass_sh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -190,6 +285,14 @@ def install_open_remote_ssh(
     manifest_path = target / "package.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     properties = manifest["contributes"]["configuration"]["properties"]
+    properties["remote.SSH.slowDownloadThreshold"] = {
+        "type": "integer", "minimum": 0, "maximum": 1048576, "default": 500, "scope": "application",
+        "description": "In ssh2 auto mode, switch to local download if the 10-second remote average is below this many KiB/s. Set to 0 to disable.",
+    }
+    properties["remote.SSH.serverDownloadMirror"] = {
+        "type": "string", "default": "", "scope": "application",
+        "description": "Trusted HTTPS base URL containing VSCodium release directories for ssh2, e.g. https://mirror.example.com/releases/download/.",
+    }
     for key, default_value in VSCODIUM_SERVER_DEFAULTS.items():
         if key not in properties:
             raise SystemExit(f"Unexpected open-remote-ssh schema: missing {key}")
@@ -208,6 +311,15 @@ def install_zh_hans_language_pack(
 
 
 def install_bundled_extensions(app_dir: Path) -> dict:
+    product = app_dir / "product.json"
+    if product.is_file():
+        commit = json.loads(product.read_text(encoding="utf-8")).get("commit")
+        if commit != VSCODIUM_SERVER_COMMIT:
+            raise SystemExit(
+                f"Remote-SSH requires VSCodium build {VSCODIUM_SERVER_COMMIT}, got {commit}. "
+                "Source VSCodium version.sh with BUILD_SOURCEVERSION unset and rebuild."
+            )
+
     extensions_dir = app_dir / "extensions"
     extensions_dir.mkdir(parents=True, exist_ok=True)
     harmony_tools_dir = install_harmony_tools(extensions_dir)

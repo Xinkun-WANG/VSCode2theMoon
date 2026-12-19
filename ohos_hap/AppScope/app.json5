@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.xinkun.vscode2themoon",
     "vendor": "VSCode2theMoon",
-    "versionCode": 1000010,
-    "versionName": "1.121.0-h1.0.009",
+    "versionCode": 1000018,
+    "versionName": "1.121.0-h1.0.017",
     "icon": "$media:ohcodium_layered_icon",
     "label": "$string:app_name",
     "configuration": "$profile:configuration",
