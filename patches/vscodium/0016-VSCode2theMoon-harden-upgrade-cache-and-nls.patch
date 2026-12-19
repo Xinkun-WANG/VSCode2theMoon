@@ -1,0 +1,161 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: harden upgrade cache and NLS invalidation
+
+Isolate CachedData and NLS cache directories per app version (pkg.version),
+clean regenerable Chromium caches synchronously on version upgrade before
+Electron initializes, and write upgrade-diag.log for diagnostics.
+---
+
+diff --git a/src/main.ts b/src/main.ts
+index 497eb26b..014cd27c 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -12,8 +12,9 @@ import { configurePortable } from './bootstrap-node.js';
+ import { bootstrapESM } from './bootstrap-esm.js';
+ import { app, protocol, crashReporter, Menu, contentTracing } from 'electron';
+ import minimist from 'minimist';
+-import { product } from './bootstrap-meta.js';
++import { product, pkg } from './bootstrap-meta.js';
+ import { parse } from './vs/base/common/jsonc.js';
++import { isOhos } from './vs/base/common/platform.js';
+ import { getUserDataPath } from './vs/platform/environment/node/userDataPath.js';
+ import * as perf from './vs/base/common/performance.js';
+ import { resolveNLSConfiguration } from './vs/base/node/nls.js';
+@@ -23,6 +24,14 @@ import { NativeParsedArgs } from './vs/platform/environment/common/argv.js';
+ 
+ const require = createRequire(import.meta.url);
+ 
++if (isOhos) {
++	const hnpBinPath = '/data/app/bin';
++	const pathEntries = (process.env['PATH'] ?? '').split(path.delimiter).filter(Boolean);
++	if (!pathEntries.includes(hnpBinPath)) {
++		process.env['PATH'] = [hnpBinPath, ...pathEntries].join(path.delimiter);
++	}
++}
++
+ perf.mark('code/didStartMain');
+ 
+ perf.mark('code/willLoadMainBundle', {
+@@ -66,6 +75,26 @@ if (process.platform === 'win32') {
+ }
+ app.setPath('userData', userDataPath);
+ 
++// Version cache keys with both upstream commit and HarmonyOS package version
++// so overwrite installs never reuse stale V8 code caches or NLS message indexes.
++// NOTE: these constants must be declared before the cleanup call below,
++// otherwise the call hits the temporal dead zone and silently does nothing.
++const UPGRADE_VERSION_MARKER = '.vscode2themoon-last-version';
++const UPGRADE_DIAG_LOG = 'upgrade-diag.log';
++const REGENERABLE_CACHE_DIRS = [
++	'Cache',
++	'Code Cache',
++	'GPUCache',
++	'DawnGraphiteCache',
++	'DawnWebGPUCache',
++	'GraphiteDawnCache',
++	'ShaderCache'
++];
++const appVersion = (pkg as unknown as { version?: string }).version ?? '0.0.0';
++const cacheVersionKey = product.commit ? `${product.commit}-${appVersion}` : appVersion;
++const nlsCommitKey = product.commit ? cacheVersionKey : undefined;
++cleanupStaleCachesOnUpgradeSync(userDataPath, appVersion, cacheVersionKey);
++
+ // Resolve code cache path
+ const codeCachePath = getCodeCachePath();
+ 
+@@ -139,7 +168,7 @@ if (userLocale) {
+ 	nlsConfigurationPromise = resolveNLSConfiguration({
+ 		userLocale,
+ 		osLocale,
+-		commit: product.commit,
++		commit: nlsCommitKey,
+ 		userDataPath,
+ 		nlsMetadataPath: import.meta.dirname
+ 	});
+@@ -654,7 +683,76 @@ function getCodeCachePath(): string | undefined {
+ 		return undefined;
+ 	}
+ 
+-	return path.join(userDataPath, 'CachedData', commit);
++	return path.join(userDataPath, 'CachedData', cacheVersionKey);
++}
++
++function cleanupStaleCachesOnUpgradeSync(dataDir: string, currentVersion: string, currentCacheKey: string): void {
++	try {
++		const markerPath = path.join(dataDir, UPGRADE_VERSION_MARKER);
++		let previousVersion: string | undefined;
++		if (fs.existsSync(markerPath)) {
++			previousVersion = fs.readFileSync(markerPath, 'utf8').trim();
++			if (previousVersion === currentVersion) {
++				return;
++			}
++		}
++
++		const cleared: string[] = [];
++		const errors: string[] = [];
++		const dataDirExists = fs.existsSync(dataDir);
++
++		if (dataDirExists) {
++			for (const dirName of REGENERABLE_CACHE_DIRS) {
++				const target = path.join(dataDir, dirName);
++				if (fs.existsSync(target)) {
++					try {
++						fs.rmSync(target, { recursive: true, force: true });
++						cleared.push(dirName);
++					} catch (error) {
++						errors.push(`${dirName}:${error instanceof Error ? error.message : String(error)}`);
++					}
++				}
++			}
++
++			const cachedDataRoot = path.join(dataDir, 'CachedData');
++			if (fs.existsSync(cachedDataRoot)) {
++				try {
++					for (const entry of fs.readdirSync(cachedDataRoot)) {
++						if (entry !== currentCacheKey) {
++							try {
++								fs.rmSync(path.join(cachedDataRoot, entry), { recursive: true, force: true });
++								cleared.push(`CachedData/${entry}`);
++							} catch (error) {
++								errors.push(`CachedData/${entry}:${error instanceof Error ? error.message : String(error)}`);
++							}
++						}
++					}
++				} catch (error) {
++					errors.push(`CachedData:${error instanceof Error ? error.message : String(error)}`);
++				}
++			}
++		} else {
++			fs.mkdirSync(dataDir, { recursive: true });
++		}
++
++		fs.writeFileSync(markerPath, `${currentVersion}\n`, 'utf8');
++
++		const workbenchHtml = path.join(import.meta.dirname, 'vs/code/electron-browser/workbench/workbench.html');
++		const workbenchJs = path.join(import.meta.dirname, 'vs/workbench/workbench.desktop.main.js');
++		const diagEntry = [
++			`[${new Date().toISOString()}]`,
++			`upgrade=${previousVersion ?? 'none'}->${currentVersion}`,
++			`commit=${product.commit ?? 'none'}`,
++			`appRoot=${import.meta.dirname}`,
++			`workbenchHtml=${fs.existsSync(workbenchHtml)}`,
++			`workbenchJs=${fs.existsSync(workbenchJs)}`,
++			`cleared=${cleared.length > 0 ? cleared.join(',') : 'none'}`,
++			`errors=${errors.length > 0 ? errors.join(';') : 'none'}`
++		].join(' ');
++		fs.appendFileSync(path.join(dataDir, UPGRADE_DIAG_LOG), `${diagEntry}\n`, 'utf8');
++	} catch {
++		// Never block application startup if cache cleanup or diagnostic logging fails.
++	}
+ }
+ 
+ async function mkdirpIgnoreError(dir: string | undefined): Promise<string | undefined> {
+@@ -733,7 +831,7 @@ async function resolveNlsConfiguration(): Promise<INLSConfiguration> {
+ 	return resolveNLSConfiguration({
+ 		userLocale,
+ 		osLocale,
+-		commit: product.commit,
++		commit: nlsCommitKey,
+ 		userDataPath,
+ 		nlsMetadataPath: import.meta.dirname
+ 	});

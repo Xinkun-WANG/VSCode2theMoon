@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "OHCodium Electron 运行时"
+      "value": "VSCode2theMoon Electron 运行时"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "OHCodium Electron 应用"
+      "value": "VSCode2theMoon Electron 应用"
     },
     {
       "name": "EntryAbility_label",
-      "value": "OHCodium"
+      "value": "VSCode2theMoon"
     },
     {
       "name": "button_ok",
@@ -22,11 +22,11 @@
     },
     {
       "name": "StatusBarEntryAbility_desc",
-      "value": "OHCodium 状态栏"
+      "value": "VSCode2theMoon 状态栏"
     },
     {
       "name": "StatusBarEntryAbility_label",
-      "value": "OHCodium"
+      "value": "VSCode2theMoon"
     },
     {
       "name": "OpenNewWindow_label",

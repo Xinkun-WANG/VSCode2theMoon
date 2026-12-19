@@ -1,0 +1,87 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: keep Welcome page non-blocking
+
+Disable remote extraAnnouncements by default and fetch them asynchronously
+with a short AbortController timeout so the Welcome page never blocks render.
+---
+
+diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
+index 385216a4..8c848f89 100644
+--- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
++++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts
+@@ -317,7 +317,7 @@ configurationRegistry.registerConfiguration({
+ 		'workbench.welcomePage.extraAnnouncements': {
+ 			scope: ConfigurationScope.MACHINE,
+ 			type: 'boolean',
+-			default: true,
++			default: false,
+ 			description: localize('workbench.welcomePage.extraAnnouncements', "When enabled, the get started page loads additional announcements from VSCodium's repository."),
+ 			tags: ['usesOnlineServices']
+ 		},
+diff --git a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
+index 7692407a..4a9fe91c 100644
+--- a/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
++++ b/src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.ts
+@@ -940,7 +940,7 @@ export class GettingStartedPage extends EditorPane {
+ 		const startList = this.buildStartList();
+ 		const recentList = this.buildRecentlyOpenedList();
+ 		const gettingStartedList = this.buildGettingStartedWalkthroughsList();
+-		const announcementList = await this.buildAnnouncementList();
++		const announcementList = this.buildAnnouncementList();
+ 
+ 		const footerChildren: HTMLElement[] = [];
+ 		if (canShowAgentsBanner(this.chatEntitlementService)) {
+@@ -1158,7 +1158,7 @@ export class GettingStartedPage extends EditorPane {
+ 		}).catch(onUnexpectedError);
+ 	}
+ 
+-	private async buildAnnouncementList(): Promise<GettingStartedIndexList<AnnouncementEntry>> {
++	private buildAnnouncementList(): GettingStartedIndexList<AnnouncementEntry> {
+ 		const renderAnnouncement = (announcement: AnnouncementEntry) => {
+ 			const { title, url } = announcement;
+ 			const li = $('li');
+@@ -1183,31 +1183,38 @@ export class GettingStartedPage extends EditorPane {
+ 			contextService: this.contextService
+ 		});
+ 
++		announcementList.setEntries(this.announcementData ?? BUILTIN_ANNOUNCEMENTS);
++
+ 		if (!this.announcementData) {
+ 			const showExtras = this.configurationService.getValue<boolean>('workbench.welcomePage.extraAnnouncements');
+ 
+ 			if (showExtras) {
+ 				const branch = this.productService.quality === 'insider' ? 'insider' : 'master';
+-				await fetch(`https://raw.githubusercontent.com/VSCodium/vscodium/${branch}/announcements-extra.json`)
++				const controller = new AbortController();
++				const timeoutId = setTimeout(() => controller.abort(), 4000);
++				fetch(`https://raw.githubusercontent.com/VSCodium/vscodium/${branch}/announcements-extra.json`, { signal: controller.signal })
+ 					.then(async res => {
+ 						if (res.ok) {
+-							var extraAnnouncements = await res.json() as AnnouncementEntry[];
+-
++							const extraAnnouncements = await res.json() as AnnouncementEntry[];
+ 							this.announcementData = [...extraAnnouncements, ...BUILTIN_ANNOUNCEMENTS];
+ 						} else {
+ 							this.announcementData = BUILTIN_ANNOUNCEMENTS;
+ 						}
+ 					})
+-					.catch(err => {
++					.catch(() => {
+ 						this.announcementData = BUILTIN_ANNOUNCEMENTS;
++					})
++					.finally(() => {
++						clearTimeout(timeoutId);
++						if (this.announcementList === announcementList && this.announcementData) {
++							announcementList.setEntries(this.announcementData);
++						}
+ 					});
+ 			} else {
+ 				this.announcementData = BUILTIN_ANNOUNCEMENTS;
+ 			}
+ 		}
+ 
+-		announcementList.setEntries(this.announcementData);
+-
+ 		return announcementList;
+ 	}
+ 

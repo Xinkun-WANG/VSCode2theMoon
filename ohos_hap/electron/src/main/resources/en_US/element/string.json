@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "OHCodium Electron runtime"
+      "value": "VSCode2theMoon Electron runtime"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "OHCodium Electron application"
+      "value": "VSCode2theMoon Electron application"
     },
     {
       "name": "EntryAbility_label",
-      "value": "OHCodium"
+      "value": "VSCode2theMoon"
     },
     {
       "name": "button_ok",
@@ -22,11 +22,11 @@
     },
     {
       "name": "StatusBarEntryAbility_desc",
-      "value": "OHCodium status bar"
+      "value": "VSCode2theMoon status bar"
     },
     {
       "name": "StatusBarEntryAbility_label",
-      "value": "OHCodium"
+      "value": "VSCode2theMoon"
     },
     {
       "name": "OpenNewWindow_label",

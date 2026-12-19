@@ -1,6 +1,6 @@
-# OHCodium Electron HAP Template
+# VSCode2theMoon Electron HAP Template
 
-这是 OHCodium 的 OpenHarmony/HarmonyOS Electron HAP 空包工程。它保留 Electron 运行所需的 ArkTS、C/C++ 桥接、Web Engine、私有 HNP、ARM64 原生库和 OHCodium 品牌资源，但不包含 VSCodium 的应用层代码。
+这是 VSCode2theMoon（基于 OHCodium）的 OpenHarmony/HarmonyOS Electron HAP 空包工程。它保留 Electron 运行所需的 ArkTS（含升级前缓存清理 `UpgradeCleanup.ets`）、C/C++ 桥接、Web Engine、私有 HNP、ARM64 原生库和 VSCode2theMoon 品牌资源，但不包含编译后的 VSCodium 应用层代码。
 
 本模板直接随 Git 仓库维护，不再单独提供空包 ZIP。准备 VSCodium、应用补丁、
 构建、签名和安装的完整教程位于上级目录的 [`README.md`](../README.md)。
@@ -8,10 +8,10 @@
 
 ## 空包边界
 
-- 已包含：`electron` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、OHCodium 分层应用图标。
-- 已包含三个私有 HNP：`electron.hnp`、`rg.hnp` 和 `unzip.hnp`。
-- 未包含：VSCodium 的 `resources/app`、编辑器内置扩展、OpenCode/Bun、`mkcode-agent.hnp` 以及 MKCode Agent 扩展。
-- 社区版 VSCodium 源码补丁位于 `../patches/vscodium/`，应严格按编号顺序应用。社区包不集成 Agents Window、OpenCode 或远程开发能力。
+- 已包含：`electron` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、VSCode2theMoon 品牌图标。
+- 已包含四个私有 HNP：`electron.hnp`、`rg.hnp`、`unzip.hnp` 和 `openssh.hnp`。
+- 未包含：VSCodium 的 `resources/app`、可选的大型 `development-tools.hnp`（可用 `../scripts/package-development-tools.py` 按需构建）。
+- 源码补丁位于 `../patches/vscodium/`（`0001`–`0020`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
 
 ## 注入 VSCodium
 
@@ -41,13 +41,14 @@ web_engine/src/main/resources/resfile/resources/app/node_modules/
 
 空包中的 ARM64 `.node` 文件位于 `electron/libs/arm64-v8a/node_modules/`，设备内对应路径为 `/data/storage/el1/bundle/libs/arm64/node_modules/`。`../patches/vscodium/0014-*.patch` 会让 VSCodium 应用树中的模块加载器使用这些路径。
 
-三个 HNP 的设备入口如下：
+四个 HNP 的设备入口如下：
 
 | HNP | 设备入口 | 用途 |
 | --- | --- | --- |
 | `electron.hnp` | `/data/app/electron.org/electron_1.0/bin/electron/electron` | Electron 启动器和运行资源 |
 | `rg.hnp` | `/data/app/bin/rg` | 工作区搜索 |
 | `unzip.hnp` | `/data/app/bin/unzip` | 远程开发服务端解压 |
+| `openssh.hnp` | `/data/app/bin/ssh` | Remote-SSH 客户端（使用容器签名） |
 
 社区包不会提供 `/data/app/bin/mkcode-agent`，也不会包含 OpenCode 可执行文件。
 
@@ -93,4 +94,4 @@ git lfs pull
 - `ohcodium_layered_icon.json`：分层图标描述。
 - `app_icon.png`、`startIcon.png`、`product_logo_32.png`：白底合成图标。
 
-应用包名当前保留为 `com.openharmony.vscodium`。修改包名会影响应用身份、签名和 ACL 申请，应在确定社区版正式包名后统一调整。
+本 fork 使用独立应用名称 `VSCode2theMoon` 和包名 `com.xinkun.vscode2themoon`，避免覆盖或共享其他 MKCode/OHCodium 安装的应用身份与配置。修改包名会影响应用身份、签名和 ACL 申请，后续如需再次调整应统一修改所有引用。

@@ -1,0 +1,57 @@
+{
+  "name": "harmony-tools",
+  "displayName": "Harmony Tools for VSCode2theMoon",
+  "description": "Use Harmonybrew or a local Git executable without bundling Git in the HAP.",
+  "version": "1.0.0",
+  "publisher": "xinkun",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "main": "./tool-manager.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "harmonyTools.installGitWithBrew",
+        "title": "Harmony Tools: Install Git with Harmonybrew"
+      },
+      {
+        "command": "harmonyTools.chooseGitExecutable",
+        "title": "Harmony Tools: Choose Local Git Executable"
+      },
+      {
+        "command": "harmonyTools.useHarmonybrewGit",
+        "title": "Harmony Tools: Use Harmonybrew Git"
+      },
+      {
+        "command": "harmonyTools.signInWithGitHub",
+        "title": "Harmony Tools: Sign in to GitHub"
+      }
+    ],
+    "views": {
+      "scm": [
+        {
+          "id": "harmonyTools.gitSetup",
+          "name": "Git Setup",
+          "when": "true"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Harmony Tools",
+      "properties": {
+        "harmonyTools.brewPath": {
+          "type": "string",
+          "default": "/storage/Users/currentUser/.harmonybrew/bin/brew",
+          "description": "Absolute path to the Harmonybrew executable."
+        }
+      }
+    }
+  }
+}

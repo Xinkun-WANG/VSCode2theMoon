@@ -1,9 +1,9 @@
 From 0c6c6a9f0b2d0a6d7f3a4c8f8b6c6e7d5a4b3c2d Mon Sep 17 00:00:00 2001
-From: OHCodium Developers <ohcodium@localhost>
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
 Date: Tue, 11 Aug 2026 00:30:00 +0800
-Subject: [PATCH] OHCodium: brand product identity
+Subject: [PATCH] VSCode2theMoon: brand product identity
 
-Use OHCodium for the generated product identity and local application
+Use VSCode2theMoon for the generated product identity and local application
 storage/protocol names. Keep upstream license, documentation and release
 URLs until the community repository is finalized.
 ---
@@ -21,12 +21,12 @@ diff --git a/product.json b/product.json
 -  "dataFolderName": ".vscode-oss",
 -  "sharedDataFolderName": ".vscode-oss-shared",
 -  "win32MutexName": "vscodium",
-+  "nameShort": "OHCodium",
-+  "nameLong": "OHCodium",
-+  "applicationName": "ohcodium",
-+  "dataFolderName": ".ohcodium",
-+  "sharedDataFolderName": ".ohcodium-shared",
-+  "win32MutexName": "ohcodium",
++  "nameShort": "VSCode2theMoon",
++  "nameLong": "VSCode2theMoon",
++  "applicationName": "vscode2themoon",
++  "dataFolderName": ".vscode2themoon",
++  "sharedDataFolderName": ".vscode2themoon-shared",
++  "win32MutexName": "vscode2themoon",
    "licenseName": "MIT",
 @@ -13,8 +13,8 @@
    "serverLicensePrompt": "",
@@ -36,12 +36,12 @@ diff --git a/product.json b/product.json
 -  "win32DirName": "VSCodium",
 -  "win32NameVersion": "VSCodium",
 -  "win32RegValueName": "VSCodium",
-+  "serverApplicationName": "ohcodium-server",
-+  "serverDataFolderName": ".ohcodium-server",
-+  "tunnelApplicationName": "ohcodium-tunnel",
-+  "win32DirName": "OHCodium",
-+  "win32NameVersion": "OHCodium",
-+  "win32RegValueName": "OHCodium",
++  "serverApplicationName": "vscode2themoon-server",
++  "serverDataFolderName": ".vscode2themoon-server",
++  "tunnelApplicationName": "vscode2themoon-tunnel",
++  "win32DirName": "VSCode2theMoon",
++  "win32NameVersion": "VSCode2theMoon",
++  "win32RegValueName": "VSCode2theMoon",
    "win32x64AppId": "{{88DA3577-054F-4CA1-8122-7D820494CFFB}",
 @@ -23,7 +23,7 @@
    "win32arm64UserAppId": "{{57FD70A5-1B8D-4875-9F40-C5553F094828}",
@@ -50,21 +50,21 @@ diff --git a/product.json b/product.json
 -  "win32TunnelServiceMutex": "vscodium-tunnelservice",
 -  "win32TunnelMutex": "vscodium-tunnel",
 -  "darwinBundleIdentifier": "com.vscodium",
-+  "win32AppUserModelId": "OHCodium.OHCodium",
-+  "win32ShellNameShort": "OHCodium",
-+  "win32TunnelServiceMutex": "ohcodium-tunnelservice",
-+  "win32TunnelMutex": "ohcodium-tunnel",
-+  "darwinBundleIdentifier": "com.ohcodium",
++  "win32AppUserModelId": "VSCode2theMoon.VSCode2theMoon",
++  "win32ShellNameShort": "VSCode2theMoon",
++  "win32TunnelServiceMutex": "vscode2themoon-tunnelservice",
++  "win32TunnelMutex": "vscode2themoon-tunnel",
++  "darwinBundleIdentifier": "com.vscode2themoon",
    "darwinProfileUUID": "47827DD9-4734-49A0-AF80-7E19B11495CC",
 @@ -30,3 +30,3 @@
    "darwinProfilePayloadUUID": "CF808BE7-53F3-46C6-A7E2-7EDB98A5E959",
 -  "linuxIconName": "vscodium",
-+  "linuxIconName": "ohcodium",
++  "linuxIconName": "vscode2themoon",
    "licenseFileName": "LICENSE.txt",
 @@ -34,3 +34,3 @@
    "nodejsRepository": "https://nodejs.org",
 -  "urlProtocol": "vscodium",
-+  "urlProtocol": "ohcodium",
++  "urlProtocol": "vscode2themoon",
    "agentsTelemetryAppName": "agents",
 -- 
 2.50.1 (Apple Git-155)

@@ -17,6 +17,9 @@
 /web_engine/BuildProfile.ets
 /web_engine/oh_modules/
 /web_engine/src/main/resources/resfile/resources/app/
+/hnp/arm64-v8a/development-tools/
+/hnp/arm64-v8a/development-tools.hnp
+/hnp/arm64-v8a/openssh/
 /dependencies/
 
 # Local signing material and generated packages must never be committed.

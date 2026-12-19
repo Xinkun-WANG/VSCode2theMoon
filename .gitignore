@@ -5,5 +5,8 @@
 .vscode/
 *.log
 *.tmp
+**/__pycache__/
+*.pyc
 
 # The HarmonyOS project keeps its detailed rules in ohos_hap/.gitignore.
+/third_party/vsix/extracted-*/

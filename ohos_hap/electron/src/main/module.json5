@@ -11,16 +11,18 @@
     "hnpPackages": [
       {
         "package": "electron.hnp",
-        "type": "private",
-        "independentSign": true
+        "type": "private"
       },
       {
         "package": "rg.hnp",
-        "type": "private",
-        "independentSign": true
+        "type": "private"
       },
       {
         "package": "unzip.hnp",
+        "type": "private"
+      },
+      {
+        "package": "openssh.hnp",
         "type": "private"
       }
     ],
@@ -69,6 +71,9 @@
             "uris": [
               {
                 "scheme": "link"
+              },
+              {
+                "scheme": "vscode2themoon"
               }
             ]
           }

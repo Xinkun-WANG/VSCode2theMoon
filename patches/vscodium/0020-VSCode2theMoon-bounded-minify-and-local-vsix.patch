@@ -1,0 +1,61 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: bound minify concurrency and allow local VSIX cache
+
+Allow VSCODE_MINIFY_CONCURRENCY to cap parallel esbuild tasks on 12 GB build
+hosts and support VSCODE_LOCAL_VSIX_DIR as an offline fallback when GitHub API
+rate limits built-in extension downloads.
+---
+
+diff --git a/build/lib/extensions.ts b/build/lib/extensions.ts
+index 920a44e..ec7f4e1 100644
+--- a/build/lib/extensions.ts
++++ b/build/lib/extensions.ts
+@@ -284,6 +284,14 @@ export function fromVsix(vsixPath: string, { name: extensionName, version, sha25
+ 
+ 
+ export function fromGithub({ name, version, repo, sha256, metadata }: IExtensionDefinition): Stream {
++	const localVsixDir = process.env['VSCODE_LOCAL_VSIX_DIR'];
++	if (localVsixDir) {
++		const localVsix = path.join(localVsixDir, `${name}.${version}.vsix`);
++		if (fs.existsSync(localVsix)) {
++			return fromVsix(localVsix, { name, version, repo, sha256, metadata });
++		}
++	}
++
+ 	const json = require('gulp-json-editor') as typeof import('gulp-json-editor');
+ 
+ 	fancyLog('Downloading extension from GH:', ansiColors.yellow(`${name}@${version}`), '...');
+diff --git a/build/lib/optimize.ts b/build/lib/optimize.ts
+index f9a4adc..c9b35af 100644
+--- a/build/lib/optimize.ts
++++ b/build/lib/optimize.ts
+@@ -17,8 +17,11 @@ import fancyLog from 'fancy-log';
+ import ansiColors from 'ansi-colors';
+ import { getTargetStringFromTsConfig } from './tsconfigUtils.ts';
+ import svgmin from 'gulp-svgmin';
++import pLimit from 'p-limit';
+ import { createRequire } from 'module';
+ 
++const minifyLimit = pLimit(Number(process.env['VSCODE_MINIFY_CONCURRENCY'] ?? '4'));
++
+ const require = createRequire(import.meta.url);
+ 
+ declare module 'gulp-sourcemaps' {
+@@ -240,7 +243,7 @@ export function minifyTask(src: string, sourceMapBaseUrl?: string): (cb: any) =>
+ 			esbuildFilter,
+ 			sourcemaps.init({ loadMaps: true }),
+ 			es.map((f: any, cb) => {
+-				esbuild.build({
++				minifyLimit(() => esbuild.build({
+ 					entryPoints: [f.path],
+ 					minify: true,
+ 					sourcemap: 'external',
+@@ -249,7 +252,7 @@ export function minifyTask(src: string, sourceMapBaseUrl?: string): (cb: any) =>
+ 					platform: 'neutral', // makes esm
+ 					target: [target],
+ 					write: false,
+-				}).then(res => {
++				})).then(res => {
+ 					const jsOrCSSFile = res.outputFiles.find(f => /\.(js|css)$/.test(f.path))!;
+ 					const sourceMapFile = res.outputFiles.find(f => /\.(js|css)\.map$/.test(f.path))!;
+ 

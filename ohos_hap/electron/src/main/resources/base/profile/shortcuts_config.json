@@ -5,7 +5,7 @@
       "label": "$string:OpenNewWindow_label",
       "wants": [
         {
-          "bundleName": "com.openharmony.vscodium",
+          "bundleName": "com.xinkun.vscode2themoon",
           "moduleName": "electron",
           "abilityName": "EntryAbility",
           "parameters": {

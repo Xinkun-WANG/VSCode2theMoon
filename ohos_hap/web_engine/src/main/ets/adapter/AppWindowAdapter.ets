@@ -29,7 +29,7 @@ const TAG: string = 'AppWindow';
 @injectable()
 export class AppWindowAdapter extends BaseAdapter {
   private abilityManager: AbilityManager;
-  private bundleName: string = 'com.openharmony.vscodium';
+  private bundleName: string = 'com.xinkun.vscode2themoon';
   private bundleFlags = bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION |
                         bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_METADATA;
   private queryWindowNum: number = 10;  
@@ -177,7 +177,7 @@ export class AppWindowAdapter extends BaseAdapter {
     let preferences: WindowPreferences | undefined = proxy?.getWindowPreferences();
     if (preferences) {
       // Frameless Electron windows normally hide these because they draw their
-      // own controls. OHCodium uses the HarmonyOS buttons in its custom title bar.
+      // own controls. VSCode2theMoon uses the HarmonyOS buttons in its custom title bar.
       proxy?.getWindow()?.setWindowTitleButtonVisible(true, true, true);
     }
   }

@@ -13,6 +13,7 @@ import { AbilityConstant } from '@kit.AbilityKit';
 import { ConfigurationConstant, Configuration } from '@kit.AbilityKit';
 import { NativeThemeAdapter } from '../adapter/NativeThemeAdapter'
 import Inject from '../common/InjectModule';
+import { UpgradeCleanup } from '../utils/UpgradeCleanup';
 
 const DELAYED_TIME = 0;
 export class WebAbilityStage extends AbilityStage {
@@ -22,6 +23,7 @@ export class WebAbilityStage extends AbilityStage {
   private nativeThemeAdapter: NativeThemeAdapter | undefined;
 
   onCreate(): void {
+    UpgradeCleanup.prepareForLaunch(this.context);
     this.runTaskAsync();
   }
 

@@ -1,0 +1,256 @@
+From: VSCode2theMoon Developers <vscode2themoon@localhost>
+Subject: [PATCH] VSCode2theMoon: adapt Git missing prompt and add zero-V8 askpass IPC on OpenHarmony
+
+Route missing-Git guidance to Harmonybrew/harmony-tools commands and avoid
+spawning electron.hnp V8 (which crashes on HarmonyOS CodeRange allocation)
+from askpass.sh/ssh-askpass.sh by using a private POSIX file IPC bridge
+(with --jitless fallback).
+---
+
+diff --git a/extensions/git/package.nls.json b/extensions/git/package.nls.json
+index b1dfe97..e342004 100644
+--- a/extensions/git/package.nls.json
++++ b/extensions/git/package.nls.json
+@@ -371,7 +371,7 @@
+ 		]
+ 	},
+ 	"view.workbench.scm.missing.linux": {
+-		"message": "Source control depends on Git being installed.\n[Download Git for Linux](https://git-scm.com/download/linux)\nAfter installing, please [reload](command:workbench.action.reloadWindow) (or [troubleshoot](command:git.showOutput)). Additional source control providers can be installed [from the Marketplace](command:workbench.extensions.search?%22%40category%3A%5C%22scm%20providers%5C%22%22).",
++		"message": "Source control depends on Git being installed.\n[Install with Harmonybrew](command:harmonyTools.installGitWithBrew)\n[Use Harmonybrew Git](command:harmonyTools.useHarmonybrewGit)\n[Choose Local Git Executable](command:harmonyTools.chooseGitExecutable)\n[Reload Window](command:workbench.action.reloadWindow)",
+ 		"comment": [
+ 			"{Locked='](command:workbench.action.reloadWindow'}",
+ 			"{Locked='](command:git.showOutput'}",
+diff --git a/extensions/git/src/askpass.sh b/extensions/git/src/askpass.sh
+index 93a08c3..ed7960f 100755
+--- a/extensions/git/src/askpass.sh
++++ b/extensions/git/src/askpass.sh
+@@ -1,5 +1,32 @@
+ #!/bin/sh
++if [ -n "$VSCODE_GIT_ASKPASS_IPC_DIR" ] && [ -d "$VSCODE_GIT_ASKPASS_IPC_DIR" ]; then
++	if [ "$VSCODE_GIT_COMMAND" = "fetch" ] && [ -n "$VSCODE_GIT_FETCH_SILENT" ]; then
++		exit 1
++	fi
++	REQ_BASE=`mktemp "$VSCODE_GIT_ASKPASS_IPC_DIR/req.XXXXXX" 2>/dev/null`
++	if [ -z "$REQ_BASE" ]; then
++		REQ_BASE="$VSCODE_GIT_ASKPASS_IPC_DIR/req_$$"
++	fi
++	printf '%s\n' "https" "$@" > "${REQ_BASE}.tmp"
++	mv "${REQ_BASE}.tmp" "${REQ_BASE}.req"
++	WAIT_COUNT=0
++	while [ ! -f "${REQ_BASE}.res" ] && [ ! -f "${REQ_BASE}.err" ]; do
++		WAIT_COUNT=$((WAIT_COUNT + 1))
++		if [ "$WAIT_COUNT" -gt 6000 ]; then
++			rm -f "$REQ_BASE" "${REQ_BASE}.req" "${REQ_BASE}.tmp"
++			exit 1
++		fi
++		sleep 0.05 2>/dev/null || sleep 1
++	done
++	if [ -f "${REQ_BASE}.res" ]; then
++		cat "${REQ_BASE}.res"
++		rm -f "$REQ_BASE" "${REQ_BASE}.res"
++		exit 0
++	fi
++	rm -f "$REQ_BASE" "${REQ_BASE}.err"
++	exit 1
++fi
+ VSCODE_GIT_ASKPASS_PIPE=`mktemp`
+-ELECTRON_RUN_AS_NODE="1" VSCODE_GIT_ASKPASS_PIPE="$VSCODE_GIT_ASKPASS_PIPE" VSCODE_GIT_ASKPASS_TYPE="https" "$VSCODE_GIT_ASKPASS_NODE" "$VSCODE_GIT_ASKPASS_MAIN" $VSCODE_GIT_ASKPASS_EXTRA_ARGS $*
++ELECTRON_RUN_AS_NODE="1" VSCODE_GIT_ASKPASS_PIPE="$VSCODE_GIT_ASKPASS_PIPE" VSCODE_GIT_ASKPASS_TYPE="https" "$VSCODE_GIT_ASKPASS_NODE" $VSCODE_GIT_ASKPASS_NODE_ARGS "$VSCODE_GIT_ASKPASS_MAIN" $VSCODE_GIT_ASKPASS_EXTRA_ARGS $*
+ cat $VSCODE_GIT_ASKPASS_PIPE
+ rm $VSCODE_GIT_ASKPASS_PIPE
+diff --git a/extensions/git/src/askpass.ts b/extensions/git/src/askpass.ts
+index cc9e607..645cd68 100644
+--- a/extensions/git/src/askpass.ts
++++ b/extensions/git/src/askpass.ts
+@@ -3,6 +3,9 @@
+  *  Licensed under the MIT License. See License.txt in the project root for license information.
+  *--------------------------------------------------------------------------------------------*/
+ 
++import * as fs from 'fs';
++import * as os from 'os';
++import * as path from 'path';
+ import { window, InputBoxOptions, Uri, Disposable, workspace, QuickPickOptions, l10n, LogOutputChannel } from 'vscode';
+ import { IDisposable, EmptyDisposable, toDisposable, extractFilePathFromArgs } from './util';
+ import { IIPCHandler, IIPCServer } from './ipc/ipcServer';
+@@ -15,6 +18,10 @@ export class Askpass implements IIPCHandler, ITerminalEnvironmentProvider {
+ 	private env: { [key: string]: string };
+ 	private sshEnv: { [key: string]: string };
+ 	private disposable: IDisposable = EmptyDisposable;
++	private fileIpcDir: string | undefined;
++	private fileIpcWatcher: fs.FSWatcher | undefined;
++	private fileIpcTimer: ReturnType<typeof setInterval> | undefined;
++	private fileIpcInFlight = new Set<string>();
+ 	private cache = new Map<string, Credentials>();
+ 	private credentialsProviders = new Set<CredentialsProvider>();
+ 
+@@ -29,6 +36,11 @@ export class Askpass implements IIPCHandler, ITerminalEnvironmentProvider {
+ 			this.disposable = ipc.registerHandler('askpass', this);
+ 		}
+ 
++		const isOhos = (process.platform as string) === 'openharmony';
++		if (this.ipc && isOhos) {
++			this.setupFileIpc();
++		}
++
+ 		const askpassScript = this.ipc ? askpassPaths.askpass : askpassPaths.askpassEmpty;
+ 		const sshAskpassScript = this.ipc ? askpassPaths.sshAskpass : askpassPaths.sshAskpassEmpty;
+ 
+@@ -37,8 +49,10 @@ export class Askpass implements IIPCHandler, ITerminalEnvironmentProvider {
+ 			GIT_ASKPASS: askpassScript,
+ 			// VSCODE_GIT_ASKPASS
+ 			VSCODE_GIT_ASKPASS_NODE: process.execPath,
++			VSCODE_GIT_ASKPASS_NODE_ARGS: isOhos ? '--jitless' : '',
+ 			VSCODE_GIT_ASKPASS_EXTRA_ARGS: '',
+-			VSCODE_GIT_ASKPASS_MAIN: askpassPaths.askpassMain
++			VSCODE_GIT_ASKPASS_MAIN: askpassPaths.askpassMain,
++			...(this.fileIpcDir ? { VSCODE_GIT_ASKPASS_IPC_DIR: this.fileIpcDir } : {})
+ 		};
+ 
+ 		this.sshEnv = {
+@@ -48,6 +62,86 @@ export class Askpass implements IIPCHandler, ITerminalEnvironmentProvider {
+ 		};
+ 	}
+ 
++	private setupFileIpc(): void {
++		try {
++			const ipcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-git-askpass-'));
++			fs.chmodSync(ipcDir, 0o700);
++			this.fileIpcDir = ipcDir;
++
++			const scan = () => this.scanFileIpcRequests();
++			try {
++				this.fileIpcWatcher = fs.watch(ipcDir, () => scan());
++				this.fileIpcWatcher.on('error', err => {
++					this.logger.warn(`[Askpass][fileIpc] Watcher error: ${err}`);
++				});
++			} catch (err) {
++				this.logger.warn(`[Askpass][fileIpc] Failed to start fs.watch, using timer fallback: ${err}`);
++			}
++
++			this.fileIpcTimer = setInterval(scan, 100);
++			this.logger.info(`[Askpass][fileIpc] Initialized file IPC at ${ipcDir}`);
++		} catch (err) {
++			this.logger.warn(`[Askpass][fileIpc] Failed to initialize file IPC: ${err}`);
++		}
++	}
++
++	private scanFileIpcRequests(): void {
++		const ipcDir = this.fileIpcDir;
++		if (!ipcDir) {
++			return;
++		}
++
++		let entries: string[];
++		try {
++			entries = fs.readdirSync(ipcDir);
++		} catch {
++			return;
++		}
++
++		for (const entry of entries) {
++			if (!entry.endsWith('.req') || this.fileIpcInFlight.has(entry)) {
++				continue;
++			}
++			this.fileIpcInFlight.add(entry);
++			void this.handleFileIpcRequest(ipcDir, entry);
++		}
++	}
++
++	private async handleFileIpcRequest(ipcDir: string, entry: string): Promise<void> {
++		const reqPath = path.join(ipcDir, entry);
++		const basePath = reqPath.slice(0, -4);
++		const resTmpPath = `${basePath}.res.tmp`;
++		const resPath = `${basePath}.res`;
++		const errTmpPath = `${basePath}.err.tmp`;
++		const errPath = `${basePath}.err`;
++
++		try {
++			const raw = await fs.promises.readFile(reqPath, 'utf8');
++			await fs.promises.unlink(reqPath).catch(() => { });
++
++			const tokens = raw.trim().split(/\s+/).filter(Boolean);
++			const askpassType = tokens[0];
++			if (askpassType !== 'https' && askpassType !== 'ssh') {
++				throw new Error(`Invalid askpassType: ${askpassType ?? ''}`);
++			}
++
++			const argv = ['node', 'askpass-main.js', ...tokens.slice(1)];
++			const result = await this.handle({ askpassType, argv });
++			await fs.promises.writeFile(resTmpPath, `${result}\n`, { encoding: 'utf8', mode: 0o600 });
++			await fs.promises.rename(resTmpPath, resPath);
++		} catch (err) {
++			this.logger.error(`[Askpass][fileIpc] Request failed (${entry}): ${err}`);
++			try {
++				await fs.promises.writeFile(errTmpPath, '', { encoding: 'utf8', mode: 0o600 });
++				await fs.promises.rename(errTmpPath, errPath);
++			} catch {
++				// ignore
++			}
++		} finally {
++			this.fileIpcInFlight.delete(entry);
++		}
++	}
++
+ 	async handle(payload: { askpassType: 'https' | 'ssh'; argv: string[] }): Promise<string> {
+ 		this.logger.trace(`[Askpass][handle] ${JSON.stringify(payload)}`);
+ 
+@@ -168,5 +262,21 @@ export class Askpass implements IIPCHandler, ITerminalEnvironmentProvider {
+ 
+ 	dispose(): void {
+ 		this.disposable.dispose();
++		if (this.fileIpcTimer) {
++			clearInterval(this.fileIpcTimer);
++			this.fileIpcTimer = undefined;
++		}
++		if (this.fileIpcWatcher) {
++			this.fileIpcWatcher.close();
++			this.fileIpcWatcher = undefined;
++		}
++		if (this.fileIpcDir) {
++			try {
++				fs.rmSync(this.fileIpcDir, { recursive: true, force: true });
++			} catch {
++				// ignore
++			}
++			this.fileIpcDir = undefined;
++		}
+ 	}
+ }
+diff --git a/extensions/git/src/ssh-askpass.sh b/extensions/git/src/ssh-askpass.sh
+index dca45bc..a01758a 100755
+--- a/extensions/git/src/ssh-askpass.sh
++++ b/extensions/git/src/ssh-askpass.sh
+@@ -1,5 +1,32 @@
+ #!/bin/sh
++if [ -n "$VSCODE_GIT_ASKPASS_IPC_DIR" ] && [ -d "$VSCODE_GIT_ASKPASS_IPC_DIR" ]; then
++	if [ "$VSCODE_GIT_COMMAND" = "fetch" ] && [ -n "$VSCODE_GIT_FETCH_SILENT" ]; then
++		exit 1
++	fi
++	REQ_BASE=`mktemp "$VSCODE_GIT_ASKPASS_IPC_DIR/req.XXXXXX" 2>/dev/null`
++	if [ -z "$REQ_BASE" ]; then
++		REQ_BASE="$VSCODE_GIT_ASKPASS_IPC_DIR/req_$$"
++	fi
++	printf '%s\n' "ssh" "$@" > "${REQ_BASE}.tmp"
++	mv "${REQ_BASE}.tmp" "${REQ_BASE}.req"
++	WAIT_COUNT=0
++	while [ ! -f "${REQ_BASE}.res" ] && [ ! -f "${REQ_BASE}.err" ]; do
++		WAIT_COUNT=$((WAIT_COUNT + 1))
++		if [ "$WAIT_COUNT" -gt 6000 ]; then
++			rm -f "$REQ_BASE" "${REQ_BASE}.req" "${REQ_BASE}.tmp"
++			exit 1
++		fi
++		sleep 0.05 2>/dev/null || sleep 1
++	done
++	if [ -f "${REQ_BASE}.res" ]; then
++		cat "${REQ_BASE}.res"
++		rm -f "$REQ_BASE" "${REQ_BASE}.res"
++		exit 0
++	fi
++	rm -f "$REQ_BASE" "${REQ_BASE}.err"
++	exit 1
++fi
+ VSCODE_GIT_ASKPASS_PIPE=`mktemp`
+-ELECTRON_RUN_AS_NODE="1" VSCODE_GIT_ASKPASS_PIPE="$VSCODE_GIT_ASKPASS_PIPE" VSCODE_GIT_ASKPASS_TYPE="ssh" "$VSCODE_GIT_ASKPASS_NODE" "$VSCODE_GIT_ASKPASS_MAIN" $VSCODE_GIT_ASKPASS_EXTRA_ARGS $*
++ELECTRON_RUN_AS_NODE="1" VSCODE_GIT_ASKPASS_PIPE="$VSCODE_GIT_ASKPASS_PIPE" VSCODE_GIT_ASKPASS_TYPE="ssh" "$VSCODE_GIT_ASKPASS_NODE" $VSCODE_GIT_ASKPASS_NODE_ARGS "$VSCODE_GIT_ASKPASS_MAIN" $VSCODE_GIT_ASKPASS_EXTRA_ARGS $*
+ cat $VSCODE_GIT_ASKPASS_PIPE
+ rm $VSCODE_GIT_ASKPASS_PIPE
