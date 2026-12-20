@@ -321,6 +321,13 @@ def install_zh_hans_language_pack(
     extensions_dir: Path, vsix_path: Path = ZH_HANS_LANGUAGE_PACK_VSIX
 ) -> Path:
     target = extract_vsix_extension(vsix_path, extensions_dir / "vscode-language-pack-zh-hans")
+    # Match patch 0033 even when the upstream pack expects extra Copilot fields.
+    main = target / "translations/main.i18n.json"
+    messages = json.loads(main.read_text(encoding="utf-8"))
+    messages["contents"]["vs/platform/dialogs/electron-browser/dialog"]["aboutDetailVSCode2theMoon"] = (
+        "版本：{0}\n提交：{1}\n日期：{2}\nElectron：{3}\nChromium：{4}\nNode.js：{5}\nV8：{6}\n操作系统：{7}"
+    )
+    main.write_text(json.dumps(messages, ensure_ascii=False) + "\n", encoding="utf-8")
     # The language pack overrides Git's patched English welcome commands.
     translation = target / "translations/extensions/vscode.git.i18n.json"
     data = json.loads(translation.read_text(encoding="utf-8"))

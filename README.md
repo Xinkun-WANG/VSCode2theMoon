@@ -2,13 +2,22 @@
 
 **VSCode2theMoon**（包名 `com.xinkun.vscode2themoon`）是基于 **MKCode / OHCodium** 与 **VSCodium** 的 HarmonyOS / OpenHarmony PC 代码编辑器移植。本仓库采用“HAP 外壳 + 原子补丁 + 辅助脚本 + 内置扩展源”的方式组织：克隆仓库并拉取 Git LFS 运行时资源后，任何人都可以按本文步骤在一台 x86_64 Linux 主机上完整复现编译与 HAP 打包。
 
-> 当前开发基线为 VSCodium `1.143.17232`（Code OSS `1.143.1`），对应发行版本 `1.143.1-h1.2.011`（`versionCode: 1000032`）。补丁按该版本制作，不保证可直接用于其他版本。
+> 当前开发基线为 VSCodium `1.143.17232`（Code OSS `1.143.1`），对应发行版本 `1.143.1-h1.2.012`（`versionCode: 1000033`）。补丁按该版本制作，不保证可直接用于其他版本。
 
 默认启用新版工作台圆角布局（`workbench.experimental.modernUI`）和 `vscode-modern-icons` 文件图标，保留显式设置。新版内置 Dark 2026、Light 2026 主题。本分支采用 [CPF-Electron 40 正式发行包](https://gitcode.com/CPF-Electron/Electron/releases/tag/v40.0.1)，沿用同一版本的 VSCodium Server。旧版实机验证记录与回退说明见 [Electron 37 稳定版](docs/electron37-build.md)。
 
+## v1.143.1-h1.2.012 发布说明
+
+“帮助 → 关于”已通过鸿蒙 PC 实机验证。补丁 0033 将中英文显示和复制内容统一为八个字段，修复了操作系统信息错位及部分字段显示 `undefined` 的问题。缺失的运行时版本以 `—` 显示。
+
+### 已知问题与后续计划
+
+- [ ] **恢复智能体窗口中的提供程序。** 实机确认将 `chat.disableAIFeatures` 设为 `false`、`chat.agent.enabled` 设为 `true` 后，可从命令面板运行“打开智能体窗口”（`workbench.action.openAgentsWindow`），但智能体列表为空。当前 VSCodium 基线移除了内置 Codex 和 Claude 提供程序的注册逻辑。
+- 后续优先验证 Codex 与 Harmonybrew CLI 的集成，再评估 Claude 的自定义 API 供应商支持。验收时需能在独立窗口中选择智能体、发送请求并恢复会话。现阶段请在主窗口使用 OpenAI 扩展，详见 [VS Code 智能体窗口说明](https://code.visualstudio.com/docs/agents/run/agents-window)。
+
 ## v1.143.1-h1.2.011 实机验证记录
 
-本轮 Electron 40 升级已在鸿蒙 PC 上分阶段验证。最新版本确认内置 SSH 可以独立建立反向转发，远端 Git 能通过鸿蒙本地代理执行 `git pull`，无需再开一个终端 SSH 会话。
+本轮 Electron 40 升级已在鸿蒙 PC 上分阶段验证。该版本确认内置 SSH 可以独立建立反向转发，远端 Git 能通过鸿蒙本地代理执行 `git pull`，无需再开一个终端 SSH 会话。
 
 - **编辑器与 Git**　已验证启动、多窗口、扩展运行、GitHub 登录、覆盖升级保留登录状态及克隆仓库。
 - **集成终端**　已验证多窗口 Zsh 和原生补全弹窗。默认关闭 SmartShell 的预测与补全，保留命令历史和 Shell Integration。
@@ -30,11 +39,11 @@
 
 - `ohos_hap/`：不含 VSCodium 应用层的 Electron HAP 工程模板，包含 ArkTS 升级清理（`UpgradeCleanup.ets`）、Web Engine、ARM64 原生 `.so` / `.node` 模块、VSCode2theMoon 品牌图标源与分层图标；
 - `ohos_hap/hnp/arm64-v8a/`：默认包所需的四个私有 HNP（Git LFS 托管）：`electron.hnp`、`rg.hnp`、`unzip.hnp`、`openssh.hnp`；
-- `patches/vscodium/`：按序号 `0001`–`0032` 顺序应用的 OpenHarmony 与 VSCode2theMoon 原子补丁（涵盖应用层打包、覆盖升级缓存隔离、非阻塞 Welcome 页、Accounts 菜单 GitHub 登录、零 V8 进程开销的 Git Askpass IPC、纯矢量工作台图标、内存受限压缩、最多三个窗口的多窗口支持、关闭所有窗口后的单窗口恢复以及默认简体中文语言包自举）；
+- `patches/vscodium/`：按序号 `0001`–`0033` 顺序应用的 OpenHarmony 与 VSCode2theMoon 原子补丁（涵盖应用层打包、覆盖升级缓存隔离、非阻塞 Welcome 页、Accounts 菜单 GitHub 登录、零 V8 进程开销的 Git Askpass IPC、纯矢量工作台图标、内存受限压缩、最多三个窗口的多窗口支持、关闭所有窗口后的单窗口恢复以及默认简体中文语言包自举）；
 - `third_party/harmony-tools/`：内置的 Harmony Tools 扩展（支持 Harmonybrew / 本地 Git 选择与检测，以及 Codex 插件启动失败时一键切换为 Harmonybrew/本地 Codex CLI 后端）；
 - `third_party/vsix/`：内置的 `jeanp413.open-remote-ssh` `0.6.2` 与 `MS-CEINTL.vscode-language-pack-zh-hans` `1.148.0` VSIX；
 - `scripts/`：
-  - `prepare-vscode2themoon-tree.py`：一键应用 `0001`–`0032` 补丁、同步窗口图标与版本号、安装内置扩展（含简体中文语言包）；
+  - `prepare-vscode2themoon-tree.py`：一键应用 `0001`–`0033` 补丁、同步窗口图标与版本号、安装内置扩展（含简体中文语言包）；
   - `hnp-postprocess.py`：注入 HNP、配置 `electron.hnp` / `rg.hnp` 的 `independentSign` 标记、剔除 sourcemap，并以 Hvigor 原生无 Data Descriptor 的 FAT `ZIP_STORED` 头重写 HAP；
   - `package-openssh.py`、`package-development-tools.py`：用于重新构建 `openssh.hnp` 或可选 `development-tools.hnp`；
 - `tests/`：仓库完整性、补丁、扩展与 HAP 后处理自动化测试。
@@ -49,7 +58,7 @@
 
 | 组件 | 版本 |
 | --- | --- |
-| VSCode2theMoon | `1.143.1-h1.2.011` (`versionCode: 1000032`) |
+| VSCode2theMoon | `1.143.1-h1.2.012` (`versionCode: 1000033`) |
 | Bundle Name | `com.xinkun.vscode2themoon` |
 | VSCodium | `1.143.17232` |
 | VSCodium commit | `ca7f7b44b5e5c3faa663f6cdc043998f71936653` |
@@ -70,7 +79,7 @@
 获取 VSCodium 1.143.17232 并运行 get_repo.sh + prepare_vscode.sh
         |
         v
-运行 scripts/prepare-vscode2themoon-tree.py prepare（应用 0001–0032 补丁、图标、版本）
+运行 scripts/prepare-vscode2themoon-tree.py prepare（应用 0001–0033 补丁、图标、版本）
         |
         v
 用 esbuild 编译桌面工作台和 Git 扩展，再运行 package-workbench.py
@@ -101,7 +110,7 @@ VSCode2theMoon/
 ├── patches/
 │   └── vscodium/
 │       ├── 0001-....patch
-│       └── ... 0032-....patch
+│       └── ... 0033-....patch
 ├── scripts/
 │   ├── prepare-vscode2themoon-tree.py
 │   ├── hnp-postprocess.py
@@ -228,7 +237,7 @@ dpkg-deb --fsys-tarfile "$CODIUM_DEB" | tar -x --strip-components=6 ./usr/share/
 
 ## 7. 应用 VSCode2theMoon 补丁、图标与版本
 
-使用仓库自带脚本一次性应用 `patches/vscodium/0001`–`0032`、复制 256×256 窗口图标 `resources/linux/code.png`，并将 `vscode/package.json` 的版本号同步为 `ohos_hap/AppScope/app.json5` 中的 `versionName`：
+使用仓库自带脚本一次性应用 `patches/vscodium/0001`–`0033`、复制 256×256 窗口图标 `resources/linux/code.png`，并将 `vscode/package.json` 的版本号同步为 `ohos_hap/AppScope/app.json5` 中的 `versionName`：
 
 ```bash
 python3 "$REPO_ROOT/scripts/prepare-vscode2themoon-tree.py" prepare \

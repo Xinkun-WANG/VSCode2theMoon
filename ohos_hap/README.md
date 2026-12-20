@@ -11,7 +11,7 @@
 - 已包含：`electron`、`account_quick_login` 与 `web_engine` 模块、Electron 动态库、Web Engine 运行资源、OpenHarmony ARM64 原生 Node 模块、VSCode2theMoon 品牌图标。
 - 已包含四个私有 HNP：`electron.hnp`、`rg.hnp`、`unzip.hnp` 和 `openssh.hnp`。
 - 未包含：VSCodium 的 `resources/app`、可选的大型 `development-tools.hnp`（可用 `../scripts/package-development-tools.py` 按需构建）。
-- 源码补丁位于 `../patches/vscodium/`（`0001`–`0032`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
+- 源码补丁位于 `../patches/vscodium/`（`0001`–`0033`），建议使用 `../scripts/prepare-vscode2themoon-tree.py` 一键应用并安装内置扩展。
 
 ## 注入 VSCodium
 

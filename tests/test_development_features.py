@@ -50,7 +50,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_reproducible_patches_are_complete_and_clean(self):
         patches = sorted(PATCH_ROOT.glob("*.patch"))
-        self.assertEqual(len(patches), 32, "Expected numbered patches 0001..0032")
+        self.assertEqual(len(patches), 33, "Expected numbered patches 0001..0033")
         for idx, patch in enumerate(patches, start=1):
             self.assertTrue(
                 patch.name.startswith(f"{idx:04d}-"),
@@ -89,9 +89,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 json.dumps({"name": "code-oss-dev", "version": "1.143.17232"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.2.011")
+            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.2.012")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.143.1-h1.2.011")
+            self.assertEqual(pkg["version"], "1.143.1-h1.2.012")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -135,9 +135,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertNotIn("git-scm.com/download/linux", message)
             for cmd in ("useHarmonybrewGit", "installGitWithBrew", "chooseGitExecutable"):
                 self.assertIn(f"command:harmonyTools.{cmd}", message)
-            self.assertTrue(
-                (fake_app / "extensions/vscode-language-pack-zh-hans/translations/main.i18n.json").is_file()
-            )
+            main_translation = fake_app / "extensions/vscode-language-pack-zh-hans/translations/main.i18n.json"
+            dialogs = json.loads(main_translation.read_text())["contents"]["vs/platform/dialogs/electron-browser/dialog"]
+            about = dialogs["aboutDetailVSCode2theMoon"]
+            self.assertEqual(re.findall(r"\{(\d+)\}", about), list("01234567"))
+            self.assertEqual(about.splitlines()[-1], "操作系统：{7}")
+            self.assertNotIn("Copilot", about)
+            self.assertNotIn("ElectronBuildId", about)
 
     def test_missing_git_welcome_uses_harmony_tools(self):
         patch_text = (PATCH_ROOT / "0019-VSCode2theMoon-harmonyos-git-and-zero-v8-askpass.patch").read_text()
@@ -328,13 +332,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.143.1-h1.2.011"', app_config)
-        self.assertIn('"versionCode": 1000032', app_config)
+        self.assertIn('"versionName": "1.143.1-h1.2.012"', app_config)
+        self.assertIn('"versionCode": 1000033', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.143.1-h1.2.011")
+            self.assertEqual(package["version"], "1.143.1-h1.2.012")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.143.1-h1.2.011")
+            self.assertEqual(product["version"], "1.143.1-h1.2.012")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())
