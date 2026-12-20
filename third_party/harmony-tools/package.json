@@ -18,6 +18,10 @@
   "contributes": {
     "commands": [
       {
+        "command": "harmonyTools.openSh",
+        "title": "Harmony Tools: Open sh（打开备用终端）"
+      },
+      {
         "command": "harmonyTools.installGitWithBrew",
         "title": "Harmony Tools: Install Git with Harmonybrew"
       },
@@ -50,6 +54,7 @@
       "scm": [
         {
           "id": "harmonyTools.gitSetup",
+          "type": "webview",
           "name": "Git Setup",
           "when": "true"
         }

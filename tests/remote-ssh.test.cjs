@@ -28,7 +28,14 @@ function loadInstaller(mode = get('localServerDownload'), download = fetch, home
     assert.notEqual(entry, source);
     const cache = loadCache(home, download);
     // A synthetic archive has a different hash from the official release.
-    const fixture = { ...cache, target: (opts, os) => cache.target({ ...opts, commit: 'fixture' }, os) };
+    const fixture = { ...cache, target: (opts, os) => {
+        const asset = cache.target({ ...opts, commit: 'fixture' }, os);
+        if (settings.offline) {
+            asset.offline = settings.offline;
+            asset.digest = require('node:crypto').createHash('sha256').update(fs.readFileSync(asset.offline)).digest('hex');
+        }
+        return asset;
+    } };
     const resolve = name => name === 'vscode' ? vscode : name === './ssh2-cache.cjs' ? fixture : require(name);
     const helper = { exports: {} };
     runInNewContext(fs.readFileSync(path.join(extension, 'lib/ssh2-download.cjs'), 'utf8'), {
@@ -106,7 +113,7 @@ function channelFor(command, home) {
 }
 
 for (const [mode, remoteResult, transfers] of [
-    ['auto', 'fail', 1], ['auto', 'corrupt', 1], ['auto', 'success', 0],
+    ['auto', 'offline', 0], ['auto', 'fail', 1], ['auto', 'corrupt', 1], ['auto', 'success', 0],
     ['auto', 'slow', 1], ['always', 'success', 1], ['off', 'fail', 0], ['auto', 'http-error', 1],
 ]) {
     test('SSH2 ' + mode + ' with ' + remoteResult, { timeout: 26000 }, async t => {
@@ -127,7 +134,7 @@ for (const [mode, remoteResult, transfers] of [
             count++;
             assert.match(url.href, /\/vscodium-reh-linux-arm64-1\.143\.17232\.tar\.gz$/);
             return remoteResult === 'http-error' ? new Response(null, { status: 503 }) : new Response(archive);
-        }, home);
+        }, home, remoteResult === 'offline' ? { offline: path.join(home, 'archive') } : {});
         const connection = {
             execChannel: async command => channelFor(command, home),
             exec: async command => command.includes('uname -m') ? { stdout: '==aarch64==' } :
@@ -157,7 +164,7 @@ for (const [mode, remoteResult, transfers] of [
             assert.equal(fs.existsSync(path.join(home, 'tried')), false);
             return;
         }
-        assert.equal(fs.existsSync(path.join(home, 'tried')), mode !== 'always');
+        assert.equal(fs.existsSync(path.join(home, 'tried')), mode !== 'always' && remoteResult !== 'offline');
     });
 }
 
@@ -237,4 +244,110 @@ test('cache rejects damaged content and keeps Linux builds separate', async t =>
     fs.writeFileSync(file, 'broken');
     assert.deepEqual(fs.readFileSync(await obtain()), payload);
     assert.equal(calls, 2);
+});
+
+test('official ARM64 download retries via API, diagnoses network errors and respects mirrors', async t => {
+    const home = fs.mkdtempSync('/tmp/moon-api-');
+    t.after(() => fs.rmSync(home, {recursive:true, force:true}));
+    const {commit} = require(path.join(appRoot,'product.json'));
+    const options = {commit, serverPlatform:'linux', serverArch:'arm64', serverDownloadUrlTemplate:get('serverDownloadUrlTemplate')};
+    const requests = [], logs = [];
+    const cache = loadCache(home, async (url, opts) => {
+        requests.push(url.href);
+        if (url.hostname !== 'api.github.com') throw new TypeError('fetch failed', {cause:{code:'ECONNRESET'}});
+        assert.equal(opts.headers.Accept, 'application/octet-stream');
+        return new Response('wrong archive');
+    });
+    const asset = cache.target(options, 'linux');
+    const obtain = target => cache.obtain(target, new AbortController().signal, ()=>{}, {info:s=>logs.push(s)});
+    asset.size = Buffer.byteLength('wrong archive');
+    await assert.rejects(obtain(asset), /integrity/);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[1], 'https://downloads.sourceforge.net/project/vscodium.mirror/1.143.17232/vscodium-reh-linux-arm64-1.143.17232.tar.gz');
+    assert.equal(requests[2], 'https://api.github.com/repos/VSCodium/vscodium/releases/assets/684449461');
+    assert.ok(logs.some(s=>s.includes('ECONNRESET')));
+    assert.ok(!fs.existsSync(asset.file));
+    const mirror = cache.target({...options,serverDownloadUrlTemplate:'https://example.org/mirror'},'linux');
+    await assert.rejects(obtain(mirror), /ECONNRESET/);
+    assert.equal(requests.length, 4);
+    assert.ok(!cache.target({...options,commit:'other'}, 'linux').offline);
+    assert.ok(!cache.target(options,'alpine').offline);
+});
+
+test('SourceForge resumes pinned download and offline import works without fetch', async t => {
+    const home = fs.mkdtempSync('/tmp/moon-mirror-');
+    t.after(() => fs.rmSync(home, {recursive:true, force:true}));
+    const {commit} = require(path.join(appRoot,'product.json'));
+    const options = {commit, serverPlatform:'linux', serverArch:'arm64', serverDownloadUrlTemplate:get('serverDownloadUrlTemplate')};
+    const payload = Buffer.from('checked');
+    let calls = 0;
+    const cache = loadCache(home, async (url, opts) => {
+        calls++;
+        if (calls === 1) return new Response(payload.subarray(0,3));
+        assert.equal(url.hostname,'downloads.sourceforge.net');
+        assert.equal(opts.headers.Range,'bytes=3-');
+        return new Response(payload.subarray(3), {status:206,headers:{'Content-Range':'bytes 3-6/7'}});
+    });
+    const obtain = async () => {
+        const asset = cache.target(options,'linux');
+        asset.size = payload.length;
+        asset.digest = require('node:crypto').createHash('sha256').update(payload).digest('hex');
+        const file = await cache.obtain(asset,new AbortController().signal,()=>{}, {info() {}});
+        assert.deepEqual(fs.readFileSync(file),payload);
+        return file;
+    };
+    fs.unlinkSync(await obtain());
+    fs.mkdirSync(path.join(home,'Documents'));
+    fs.writeFileSync(path.join(home,'Documents','vscodium-reh-linux-arm64-1.143.17232.tar.gz'),payload);
+    await obtain();
+    assert.equal(calls,2);
+});
+
+test('RemoteForward passes traffic over SSH and releases the local socket on disconnect', {timeout:10000}, async t => {
+    const net = require('node:net');
+    const {once} = require('node:events');
+    const source = process.env.VSCODE_SOURCE || path.resolve(__dirname,'../../ohcodium-build/vscodium-1.143.17232/vscode');
+    const {Client,Server,utils} = require(path.join(source,'node_modules/ssh2'));
+    const helper = require(path.join(extension,'lib/ssh2-remote-forward.cjs'));
+    const host = '127.0.0.1';
+    const echo = net.createServer(s => s.pipe(s));
+    echo.listen(0,host);
+    await once(echo,'listening');
+    let peer;
+    const server = new Server({hostKeys:[utils.generateKeyPairSync('ed25519').private]}, c => {
+        peer = c;
+        c.on('authentication',ctx=>ctx.accept());
+        c.on('request',(accept,reject,name,data)=>{
+            if (name==='tcpip-forward' && data.bindAddr===host && data.bindPort===7890) accept();
+            else reject?.();
+        });
+    });
+    server.listen(0,host);
+    await once(server,'listening');
+    const client = new Client();
+    t.after(()=>{client.end();peer?.end();server.close();echo.close();});
+    client.connect({host,port:server.address().port,username:'test'});
+    await once(client,'ready');
+    const errors = [];
+    const sourceJs = fs.readFileSync(path.join(extension,'lib/extension.js'),'utf8');
+    const configPath = path.join(fs.mkdtempSync('/tmp/moon-config-'),'config');
+    t.after(()=>fs.rmSync(path.dirname(configPath),{recursive:true,force:true}));
+    fs.writeFileSync(configPath,'Host demo\n remoteforward 127.0.0.1:7890 127.0.0.1:'+echo.address().port+'\n RemoteForward 7891 localhost:1234\n');
+    const config = runInNewContext(sourceJs.replace('let n=r(4265);module.exports=n','return r(5925)'),{
+        require:id=>id==='vscode'?{workspace:{getConfiguration:()=>({get:()=>configPath})}}:require(id),Buffer,process,console,URL,setTimeout,clearTimeout
+    });
+    const settings = (await config.default.loadFromFS()).getHostConfiguration('demo');
+    assert.equal(settings.RemoteForward.length,2);
+    await helper.start(client,settings,{info(){},error:s=>errors.push(s)});
+    assert.equal(errors.length,1);
+    assert.match(errors[0],/7891/);
+    const local = once(echo,'connection');
+    const ch = await new Promise((res,rej)=>peer.forwardOut(host,7890,host,1234,(e,s)=>e?rej(e):res(s)));
+    const [socket] = await local;
+    const closed = once(socket,'close');
+    ch.write('proxy test');
+    assert.equal((await once(ch,'data'))[0].toString(),'proxy test');
+    client.end();
+    await closed;
+    assert.equal(client.listenerCount('tcp connection'),0);
 });

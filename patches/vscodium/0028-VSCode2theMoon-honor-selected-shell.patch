@@ -1,0 +1,105 @@
+Subject: [PATCH] Distinguish OpenHarmony default detection from explicit shell launches
+
+diff --git a/src/vs/base/node/ohosShell.ts b/src/vs/base/node/ohosShell.ts
+--- a/src/vs/base/node/ohosShell.ts
++++ b/src/vs/base/node/ohosShell.ts
+@@ -1,5 +1,9 @@
+ import { accessSync, constants, statSync } from 'node:fs';
+ 
+-export const ohosBins = ['/system/bin', '/bin', '/usr/bin', '/storage/Users/currentUser/.harmonybrew/bin'];
++export const ohosBins = [
++	'/usr/bin', '/system/bin', '/bin', '/usr/local/bin',
++	'/storage/Users/currentUser/.harmonybrew/bin',
++	'/storage/Users/currentUser/.harmonybrew/opt/zsh/bin'
++];
+ 
+ function available(file: string): boolean {
+@@ -13,21 +17,33 @@
+ 
+ // Never search a workspace-relative path from a malformed system SHELL.
+-export function resolveOhosShell(requested: string | undefined, allowFallback: boolean): string | undefined {
++export function resolveOhosShell(requested: string): string | undefined {
+ 	if (requested?.startsWith('/') && available(requested)) {
+ 		return requested;
+ 	}
+-	const match = /^(?:\/?(?:(?:user|usr|system)\/)?bin\/)?(zsh|bash|sh|fish)$/.exec(requested || 'sh');
++	const match = /^(?:\/?(?:(?:user|usr|system)\/)?bin\/)?(zsh|bash|sh|fish)$/.exec(requested);
+ 	if (!match) {
+ 		return undefined;
+ 	}
+-	const names = allowFallback ? [match[1], 'sh', 'bash'] : [match[1]];
+-	for (const name of new Set(names)) {
+-		for (const dir of ohosBins) {
+-			const candidate = dir + '/' + name;
+-			if (available(candidate)) {
+-				return candidate;
+-			}
++	for (const dir of ohosBins) {
++		const candidate = dir + '/' + match[1];
++		if (available(candidate)) {
++			return candidate;
+ 		}
+ 	}
+ 	return undefined;
+ }
++
++// Only automatic discovery may fall back across shell types. A profile or task
++// requested by name must run that shell, even if the parent inherited SHELL=sh.
++export function defaultOhosShell(inherited: string | undefined): string | undefined {
++	if (inherited && !/^(?:\/?(?:(?:user|usr|system)\/)?bin\/)?(?:sh|zsh)$/.test(inherited)) {
++		return resolveOhosShell(inherited);
++	}
++	return resolveOhosShell('zsh') ?? resolveOhosShell('sh') ?? resolveOhosShell('bash');
++}
++
++export function updateOhosShellEnv(executable: string, env: NodeJS.ProcessEnv): void {
++	if (/\/(?:zsh|bash|sh|fish)$/.test(executable)) {
++		env['SHELL'] = executable;
++	}
++}
+diff --git a/src/mainImpl.ts b/src/mainImpl.ts
+--- a/src/mainImpl.ts
++++ b/src/mainImpl.ts
+@@ -5,5 +5,5 @@
+ 
+ import * as path from 'node:path';
+-import { ohosBins, resolveOhosShell } from './vs/base/node/ohosShell.js';
++import { ohosBins, defaultOhosShell } from './vs/base/node/ohosShell.js';
+ import * as fs from 'original-fs';
+ import * as os from 'node:os';
+@@ -31,5 +31,5 @@
+ 	const pathEntries = (process.env['PATH'] ?? '').split(path.delimiter).filter(Boolean);
+ 	process.env['PATH'] = [...new Set([hnpBinPath, ...pathEntries, ...ohosBins])].join(path.delimiter);
+-	const shell = resolveOhosShell(process.env['SHELL'], true);
++	const shell = defaultOhosShell(process.env['SHELL']);
+ 	if (shell) {
+ 		process.env['SHELL'] = shell;
+diff --git a/src/vs/platform/terminal/node/terminalProcess.ts b/src/vs/platform/terminal/node/terminalProcess.ts
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -11,5 +11,5 @@
+ import * as path from '../../../base/common/path.js';
+ import { IProcessEnvironment, isLinux, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
+-import { resolveOhosShell } from '../../../base/node/ohosShell.js';
++import { resolveOhosShell, updateOhosShellEnv } from '../../../base/node/ohosShell.js';
+ import { findExecutable } from '../../../base/node/processes.js';
+ import { URI } from '../../../base/common/uri.js';
+@@ -287,9 +287,5 @@
+ 		let executable = malformed ? undefined : await findExecutable(shell, cwd, envPaths, this._executableEnv);
+ 		if (!executable && isOhos) {
+-			const interactive = !slc.args?.length || (Array.isArray(slc.args) && slc.args.every(arg => arg === '-l' || arg === '-i'));
+-			executable = resolveOhosShell(shell, interactive);
+-			if (executable && this._ptyOptions.env) {
+-				this._ptyOptions.env.SHELL = executable;
+-			}
++			executable = resolveOhosShell(shell);
+ 		}
+ 		if (!executable) {
+@@ -305,4 +301,7 @@
+ 			// $PATH too.
+ 			slc.executable = executable;
++			if (isOhos && this._ptyOptions.env) {
++				updateOhosShellEnv(executable, this._ptyOptions.env);
++			}
+ 		} catch (err) {
+ 			if (err?.code === 'EACCES') {

@@ -27,8 +27,16 @@ def package(src, desktop, app, asar):
     pkg["name"] = product["nameShort"]
     out = app / "out"
     copy_tree(src / "out-vscode-min", out)
+    functions = out / "vs/workbench/contrib/terminal/common/scripts/zsh-functions"
+    for name in ("add-zsh-hook", "is-at-least", "LICENCE"):
+        if (functions / name).read_bytes() != (ROOT / "third_party/zsh-5.9" / name).read_bytes():
+            raise SystemExit(f"Incorrect bundled Zsh 5.9 resource: {name}")
     copy_tree(desktop / "extensions", app / "extensions")
     copy_tree(src / "extensions/git/dist", app / "extensions/git/dist")
+    suggest = Path("extensions/terminal-suggest/dist/terminalSuggestMain.js")
+    if b'.moon-terminal-commands.json' not in (src / suggest).read_bytes():
+        raise SystemExit("Rebuild terminal-suggest with the OpenHarmony patch before packaging")
+    shutil.copy2(src / suggest, app / suggest)
     shutil.copy2(src / "extensions/git/package.nls.json", app / "extensions/git")
     shutil.copy2(src / "extensions/node_modules/typescript/lib/_tsserver.js",
                  app / "extensions/node_modules/typescript/lib")

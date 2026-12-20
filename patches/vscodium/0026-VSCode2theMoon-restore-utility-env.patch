@@ -1,0 +1,108 @@
+Subject: [PATCH] Restore utility process startup environment on Electron-OH 40
+
+diff --git a/src/ohosUtilityEnv.ts b/src/ohosUtilityEnv.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ohosUtilityEnv.ts
+@@ -0,0 +1,43 @@
++// Electron-OH 40 forwards utilityProcess arguments but drops options.env.
++// Keep the environment out of argv and consume the private file exactly once.
++import { randomUUID } from 'node:crypto';
++import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
++
++const directory = '/data/storage/el2/base/files/';
++const prefix = '--moon-utility-env=';
++
++export function stageUtilityEnv(env: NodeJS.ProcessEnv) {
++	const id = randomUUID();
++	const file = directory + '.moon-env-' + id;
++	writeFileSync(file, JSON.stringify(env), { mode: 0o600, flag: 'wx' });
++	const cleanup = () => {
++		clearTimeout(timer);
++		try { unlinkSync(file); } catch { /* Already consumed. */ }
++	};
++	const timer = setTimeout(cleanup, 60000);
++	timer.unref();
++	return { argument: prefix + id, cleanup };
++}
++
++export function restoreUtilityEnv(): void {
++	const index = process.argv.findIndex(arg => arg.startsWith(prefix));
++	if (index < 0) {
++		return;
++	}
++	const id = process.argv.splice(index, 1)[0].slice(prefix.length);
++	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) {
++		throw new Error('Invalid utility environment identifier');
++	}
++	const file = directory + '.moon-env-' + id;
++	const contents = readFileSync(file, 'utf8');
++	unlinkSync(file);
++	const env: NodeJS.ProcessEnv = JSON.parse(contents);
++	if (!env['VSCODE_ESM_ENTRYPOINT']) {
++		throw new Error('Missing utility entry point');
++	}
++	for (const [key, value] of Object.entries(env)) {
++		if (typeof value === 'string') {
++			process.env[key] = value;
++		}
++	}
++}
+diff --git a/src/bootstrap-fork.ts b/src/bootstrap-fork.ts
+--- a/src/bootstrap-fork.ts
++++ b/src/bootstrap-fork.ts
+@@ -4,4 +4,5 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { restoreUtilityEnv } from './ohosUtilityEnv.js';
+ import * as performance from './vs/base/common/performance.js';
+ import { removeGlobalNodeJsModuleLookupPaths, devInjectNodeModuleLookupPath } from './bootstrap-node.js';
+@@ -9,4 +10,7 @@
+ import { enableNodeCompileCache, getNodeCompileCacheKindForUtilityProcess } from './vs/base/node/nodeCompileCache.js';
+ 
++if (String(process.platform) === 'openharmony') {
++	restoreUtilityEnv();
++}
+ performance.mark('code/fork/start');
+ 
+diff --git a/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts b/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
+--- a/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
++++ b/src/vs/platform/utilityProcess/electron-main/utilityProcess.ts
+@@ -17,5 +17,6 @@
+ import { removeDangerousEnvVariables } from '../../../base/common/processes.js';
+ import { deepClone } from '../../../base/common/objects.js';
+-import { isWindows } from '../../../base/common/platform.js';
++import { stageUtilityEnv } from '../../../../ohosUtilityEnv.js';
++import { isOhos, isWindows } from '../../../base/common/platform.js';
+ import { isUNCAccessRestrictionsDisabled, getUNCHostAllowlist } from '../../../base/node/unc.js';
+ 
+@@ -259,12 +260,21 @@
+ 
+ 		// Fork utility process
+-		this.process = utilityProcess.fork(modulePath, args, {
+-			serviceName,
+-			env,
+-			execArgv, // !!! Add `--trace-warnings` for node.js tracing !!!
+-			allowLoadingUnsignedLibraries,
+-			respondToAuthRequestsFromMainProcess,
+-			stdio
+-		});
++		const staged = isOhos ? stageUtilityEnv(env) : undefined;
++		try {
++			this.process = utilityProcess.fork(modulePath, staged ? [...args, staged.argument] : args, {
++				serviceName,
++				env,
++				execArgv, // !!! Add `--trace-warnings` for node.js tracing !!!
++				allowLoadingUnsignedLibraries,
++				respondToAuthRequestsFromMainProcess,
++				stdio
++			});
++		} catch (error) {
++			staged?.cleanup();
++			throw error;
++		}
++		if (staged) {
++			this.process.once('exit', staged.cleanup);
++		}
+ 
+ 		// Register to events

@@ -556,11 +556,12 @@ function getGitSetupHtml() {
   </style>
 </head>
 <body>
-  <p>Git is not bundled in this HAP. Use an existing installation or install it with Harmonybrew.</p>
-  <button data-command="harmonyTools.installGitWithBrew">Install with Harmonybrew</button>
-  <button class="secondary" data-command="harmonyTools.useHarmonybrewGit">Use Harmonybrew Git</button>
-  <button class="secondary" data-command="harmonyTools.chooseGitExecutable">Choose Local Git Executable</button>
-  <p>The selected executable is verified with <code>git --version</code> before updating <code>git.path</code>.</p>
+  <h4>Git 设置</h4>
+  <p>如果已通过 Harmonybrew 安装 Git，请直接选择第一项。</p>
+  <button data-command="harmonyTools.useHarmonybrewGit">一键指向 Harmonybrew Git</button>
+  <button class="secondary" data-command="harmonyTools.installGitWithBrew">用 Harmonybrew 安装 Git</button>
+  <button class="secondary" data-command="harmonyTools.chooseGitExecutable">选择本地 Git 可执行文件</button>
+  <p>通过 <code>git --version</code> 验证后才会更新 <code>git.path</code>。</p>
   <hr>
   <h4>Codex CLI 后端（鸿蒙 PC）</h4>
   <p>如 Codex 插件启动提示 Hit a snag，可切换为 Harmonybrew 或本地 Codex CLI（写入 <code>chatgpt.cliExecutable</code>）。</p>
@@ -594,10 +595,22 @@ function registerGitSetupView(context, vscode) {
   );
 }
 
+function openSh(vscode) {
+  if (vscode.env.remoteName) {
+    return vscode.window.showWarningMessage('请在本地窗口打开鸿蒙备用终端。');
+  }
+  const shellPath = ['/system/bin/sh', '/bin/sh'].find(file => {
+    try { return fs.statSync(file).isFile(); } catch { return false; }
+  }) || '/bin/sh';
+  const terminal = vscode.window.createTerminal({ name: 'sh', shellPath, shellArgs: [] });
+  terminal.show();
+}
+
 function activate(context) {
   const vscode = require('vscode');
   registerGitSetupView(context, vscode);
   context.subscriptions.push(
+    vscode.commands.registerCommand('harmonyTools.openSh', () => openSh(vscode)),
     vscode.commands.registerCommand('harmonyTools.installGitWithBrew', () =>
       installGitWithBrew(vscode).catch(error => vscode.window.showErrorMessage(error.message)),
     ),
@@ -642,6 +655,7 @@ function activate(context) {
 }
 
 module.exports = {
+  openSh,
   CODEX_EXTENSION_IDS,
   CODEX_FALLBACK_DISMISSED_KEY,
   activate,

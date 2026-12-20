@@ -1,0 +1,135 @@
+Subject: [PATCH] Host local PTYs in the OpenHarmony application process
+
+diff --git a/src/vs/platform/terminal/electron-main/ohosPtyHost.ts b/src/vs/platform/terminal/electron-main/ohosPtyHost.ts
+new file mode 100644
+--- /dev/null
++++ b/src/vs/platform/terminal/electron-main/ohosPtyHost.ts
+@@ -0,0 +1,54 @@
++import { MessageChannelMain, type MessagePortMain } from 'electron';
++import { Emitter, Event } from '../../../base/common/event.js';
++import { DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
++import { ClientConnectionEvent, IPCServer, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
++import { Protocol } from '../../../base/parts/ipc/common/ipc.mp.js';
++import { Client } from '../../../base/parts/ipc/electron-main/ipc.mp.js';
++import { ILogService } from '../../log/common/log.js';
++import product from '../../product/common/product.js';
++import { IReconnectConstants, TerminalIpcChannels } from '../common/terminal.js';
++import { HeartbeatService } from '../node/heartbeatService.js';
++import { IPtyHostConnection } from '../node/ptyHost.js';
++import { PtyService } from '../node/ptyService.js';
++
++// The OHOS utility process can lack /usr/bin even when the app can run zsh.
++// Keep the existing PTY RPC contract and one service shared by all windows.
++export class OhosPtyHost implements IPtyHostConnection {
++	readonly store = new DisposableStore();
++	readonly onDidProcessExit = Event.None;
++	readonly client: Client;
++	private readonly ports = new Set<MessagePortMain>();
++	private readonly clients = this.store.add(new Emitter<ClientConnectionEvent>());
++	private readonly server = this.store.add(new IPCServer(this.clients.event));
++
++	constructor(log: ILogService, reconnect: IReconnectConstants) {
++		const heartbeat = this.store.add(new HeartbeatService());
++		const service = this.store.add(new PtyService(log, { _serviceBrand: undefined, ...product }, reconnect, 0));
++		const channel = ProxyChannel.fromService(service, this.store);
++		this.server.registerChannel(TerminalIpcChannels.PtyHost, channel);
++		this.server.registerChannel(TerminalIpcChannels.PtyHostWindow, channel);
++		this.server.registerChannel(TerminalIpcChannels.Heartbeat, ProxyChannel.fromService(heartbeat, this.store));
++		this.client = this.store.add(new Client(this.connect(), 'ptyHost'));
++		this.store.add(toDisposable(() => {
++			for (const port of this.ports) {
++				port.close();
++			}
++			this.ports.clear();
++		}));
++	}
++
++	connect(): MessagePortMain {
++		const { port1, port2 } = new MessageChannelMain();
++		this.ports.add(port1);
++		port1.once('close', () => this.ports.delete(port1));
++		const protocol = new Protocol({
++			addEventListener: (type, listener) => port1.addListener(type, listener),
++			removeEventListener: (type, listener) => port1.removeListener(type, listener),
++			postMessage: message => port1.postMessage(message),
++			start: () => port1.start(),
++			close: () => port1.close()
++		});
++		this.clients.fire({ protocol, onDidClientDisconnect: Event.fromNodeEventEmitter(port1, 'close') });
++		return port2;
++	}
++}
+diff --git a/src/vs/platform/terminal/electron-main/electronPtyHostStarter.ts b/src/vs/platform/terminal/electron-main/electronPtyHostStarter.ts
+--- a/src/vs/platform/terminal/electron-main/electronPtyHostStarter.ts
++++ b/src/vs/platform/terminal/electron-main/electronPtyHostStarter.ts
+@@ -4,4 +4,6 @@
+  *--------------------------------------------------------------------------------------------*/
+ 
++import { OhosPtyHost } from './ohosPtyHost.js';
++import { isOhos } from '../../../base/common/platform.js';
+ import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
+ import { parsePtyHostDebugPort } from '../../environment/node/environmentService.js';
+@@ -24,4 +26,5 @@
+ export class ElectronPtyHostStarter extends Disposable implements IPtyHostStarter {
+ 
++	private ohosHost: OhosPtyHost | undefined;
+ 	private utilityProcess: UtilityProcess | undefined = undefined;
+ 
+@@ -49,4 +52,14 @@
+ 
+ 	start(): IPtyHostConnection {
++		if (isOhos) {
++			const host = this.ohosHost = new OhosPtyHost(this._logService, this._reconnectConstants);
++			host.store.add(toDisposable(() => {
++				if (this.ohosHost === host) {
++					this.ohosHost = undefined;
++				}
++			}));
++			return host;
++		}
++
+ 		this.utilityProcess = new UtilityProcess(this._logService, NullTelemetryService, this._lifecycleMainService);
+ 
+@@ -110,5 +123,5 @@
+ 		this._onRequestConnection.fire();
+ 
+-		const port = this.utilityProcess!.connect();
++		const port = (this.ohosHost ?? this.utilityProcess!).connect();
+ 
+ 		// Check back if the requesting window meanwhile closed
+diff --git a/src/vs/platform/terminal/node/ptyHostService.ts b/src/vs/platform/terminal/node/ptyHostService.ts
+--- a/src/vs/platform/terminal/node/ptyHostService.ts
++++ b/src/vs/platform/terminal/node/ptyHostService.ts
+@@ -6,5 +6,5 @@
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
+-import { IProcessEnvironment, OS, OperatingSystem, isWindows } from '../../../base/common/platform.js';
++import { IProcessEnvironment, OS, OperatingSystem, isOhos, isWindows } from '../../../base/common/platform.js';
+ import { ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
+ import { IConfigurationService } from '../../configuration/common/configuration.js';
+@@ -182,5 +182,8 @@
+ 		store.add(proxy.onDidRequestDetach(e => this._onDidRequestDetach.fire(e)));
+ 
+-		store.add(new RemoteLoggerChannelClient(this._loggerService, client.getChannel(TerminalIpcChannels.Logger)));
++		// On OHOS the local service already uses the main process logger.
++		if (!isOhos) {
++			store.add(new RemoteLoggerChannelClient(this._loggerService, client.getChannel(TerminalIpcChannels.Logger)));
++		}
+ 
+ 		this.__connection = connection;
+diff --git a/src/vs/platform/terminal/node/terminalProcess.ts b/src/vs/platform/terminal/node/terminalProcess.ts
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -21,5 +21,5 @@
+ import { getShellIntegrationInjection, IShellIntegrationConfigInjection, sanitizeEnvForLogging } from './terminalEnvironment.js';
+ import { WindowsShellHelper } from './windowsShellHelper.js';
+-import { IPty, IPtyForkOptions, IWindowsPtyForkOptions, spawn } from 'node-pty';
++import type { IPty, IPtyForkOptions, IWindowsPtyForkOptions } from 'node-pty';
+ import { isNumber } from '../../../base/common/types.js';
+ import { getWindowsBuildNumberSync } from '../../../base/node/windowsVersion.js';
+@@ -333,4 +333,5 @@
+ 	): Promise<void> {
+ 		const args = shellIntegrationInjection?.newArgs || shellLaunchConfig.args || [];
++		const { spawn } = await import('node-pty');
+ 		await this._throttleKillSpawn();
+ 		// Validation or spawn throttling can finish after the terminal was disposed.

@@ -56,7 +56,7 @@ exports.install = async function install(connection, script, options, logger) {
     const selected = cache.target(options, options.serverPlatform);
     const limit = config.get('slowDownloadThreshold', 500);
     const threshold = Number.isInteger(limit) && limit >= 0 ? limit : 500;
-    const hit = fs.existsSync(selected.file) || fs.existsSync(selected.file + '.part');
+    const hit = selected.offline || fs.existsSync(selected.file) || fs.existsSync(selected.file + '.part');
     const setup = ['MOON_SSH2_TRANSFER=1', 'MOON_THRESHOLD=' + threshold,
         'MOON_DIGEST=' + (selected.digest || ''), 'MOON_PLATFORM=' + options.serverPlatform,
         'MOON_CACHED=' + (hit ? options.serverPlatform : ''), script].join('\n');

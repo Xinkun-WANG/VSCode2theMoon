@@ -1,0 +1,84 @@
+Subject: [PATCH] Verify OpenHarmony system zsh inside the terminal host
+
+diff --git a/src/vs/base/node/ohosShell.ts b/src/vs/base/node/ohosShell.ts
+--- a/src/vs/base/node/ohosShell.ts
++++ b/src/vs/base/node/ohosShell.ts
+@@ -1,3 +1,4 @@
+-import { accessSync, constants, statSync } from 'node:fs';
++import { statSync } from 'node:fs';
++import { execFile } from 'node:child_process';
+ 
+ export const ohosBins = [
+@@ -9,6 +10,6 @@
+ function available(file: string): boolean {
+ 	try {
+-		accessSync(file, constants.X_OK);
+-		return statSync(file).isFile();
++		const stat = statSync(file);
++		return stat.isFile() && (stat.mode & 0o111) !== 0;
+ 	} catch {
+ 		return false;
+@@ -48,2 +49,31 @@
+ 	}
+ }
++
++// Probe only fixed OS executables. Never run a workspace path, a script from
++// PATH or interactive startup files to determine whether system zsh exists.
++export async function probeSystemZsh(requested: string): Promise<{ path?: string; failures: string[] } | undefined> {
++	if (!/^(?:\/?(?:(?:user|usr|system)\/)?bin\/)?zsh$/.test(requested)) {
++		return undefined;
++	}
++	const candidates = ['/usr/bin/zsh', '/system/bin/zsh', '/bin/zsh'];
++	if (candidates.includes(requested)) {
++		candidates.unshift(...candidates.splice(candidates.indexOf(requested), 1));
++	}
++	const failures: string[] = [];
++	for (const file of candidates) {
++		const result = await new Promise<string | undefined>(resolve => {
++			execFile(file, ['--version'], { timeout: 1500, maxBuffer: 8192 }, (error, stdout) => {
++				if (error) {
++					resolve(error.killed ? 'timeout' : String(error.code ?? 'error'));
++				} else {
++					resolve(/^zsh\s+\d+\./.test(stdout) ? undefined : 'unexpected version');
++				}
++			});
++		});
++		if (!result) {
++			return { path: file, failures };
++		}
++		failures.push(file + ': ' + result);
++	}
++	return { failures };
++}
+diff --git a/src/vs/platform/terminal/node/terminalProcess.ts b/src/vs/platform/terminal/node/terminalProcess.ts
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -11,5 +11,5 @@
+ import * as path from '../../../base/common/path.js';
+ import { IProcessEnvironment, isLinux, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
+-import { resolveOhosShell, updateOhosShellEnv } from '../../../base/node/ohosShell.js';
++import { probeSystemZsh, resolveOhosShell, updateOhosShellEnv } from '../../../base/node/ohosShell.js';
+ import { findExecutable } from '../../../base/node/processes.js';
+ import { URI } from '../../../base/common/uri.js';
+@@ -286,6 +286,19 @@
+ 		const malformed = isOhos && /^(?:(?:user|usr|system)\/)?bin\/(zsh|sh|bash|fish)$/.test(shell);
+ 		let executable = malformed ? undefined : await findExecutable(shell, cwd, envPaths, this._executableEnv);
+-		if (!executable && isOhos) {
+-			executable = resolveOhosShell(shell);
++		if (isOhos && !executable) {
++			const probe = await probeSystemZsh(shell);
++			if (probe?.path) {
++				// Actual execution in this process is stronger evidence than an
++				// access/stat preflight from the profile discovery process.
++				slc.executable = probe.path;
++				if (this._ptyOptions.env) {
++					updateOhosShellEnv(probe.path, this._ptyOptions.env);
++				}
++				return undefined;
++			}
++			executable ??= resolveOhosShell(shell);
++			if (!executable && probe) {
++				return { message: 'zsh (' + shell + ') — ' + probe.failures.join(', ') + ' · Harmony Tools: Open sh' };
++			}
+ 		}
+ 		if (!executable) {

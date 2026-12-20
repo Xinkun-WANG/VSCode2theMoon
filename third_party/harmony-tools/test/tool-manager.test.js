@@ -193,3 +193,46 @@ test('promptCodexCliFallback prioritizes Harmonybrew one-click config and suppor
   assert.match(html, /harmonyTools\.useHarmonybrewCodex/);
   assert.match(html, /chatgpt\.cliExecutable/);
 });
+
+test('verified Git selection can clone a local repository without changing user config', async t => {
+  const { configureGitPath } = require('../tool-manager');
+  const { execFileSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'moon-git-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const updates = [];
+  const vscode = {
+    ConfigurationTarget: { Global: 1 },
+    workspace: { getConfiguration: section => ({
+      update: async (...args) => updates.push([section, ...args]),
+    }) },
+  };
+  await assert.rejects(configureGitPath(vscode, '/bin/false', { quiet: true }));
+  assert.equal(updates.length, 0);
+  await configureGitPath(vscode, '/usr/bin/git', { quiet: true });
+  assert.deepEqual(updates, [['git', 'path', '/usr/bin/git', 1]]);
+  const git = (...args) => execFileSync(updates[0][2], args, {
+    cwd: root, encoding: 'utf8', timeout: 10000,
+    env: { PATH: '/usr/bin:/bin', HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' },
+  });
+  git('init', '-q', 'source');
+  fs.writeFileSync(path.join(root, 'source', 'sample.txt'), 'VSCode2theMoon');
+  git('-C', 'source', 'add', 'sample.txt');
+  git('-C', 'source', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'test');
+  git('clone', '-q', '--no-local', 'source', 'target');
+  assert.equal(fs.readFileSync(path.join(root, 'target', 'sample.txt'), 'utf8'), 'VSCode2theMoon');
+  assert.equal(git('-C', 'target', 'status', '--porcelain'), '');
+});
+
+test('Open sh bypasses the default profile and shows a local terminal', () => {
+  const { openSh } = require('../tool-manager');
+  let shown = false;
+  const vscode = { env: {}, window: {
+    createTerminal(opts) {
+      assert.match(opts.shellPath, /^\/(system\/)?bin\/sh$/);
+      assert.deepEqual(opts.shellArgs, []);
+      return { show() { shown = true; } };
+    },
+  } };
+  openSh(vscode);
+  assert.ok(shown);
+});

@@ -50,7 +50,7 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_reproducible_patches_are_complete_and_clean(self):
         patches = sorted(PATCH_ROOT.glob("*.patch"))
-        self.assertEqual(len(patches), 25, "Expected numbered patches 0001..0025")
+        self.assertEqual(len(patches), 32, "Expected numbered patches 0001..0032")
         for idx, patch in enumerate(patches, start=1):
             self.assertTrue(
                 patch.name.startswith(f"{idx:04d}-"),
@@ -89,9 +89,9 @@ class DevelopmentFeatureTests(unittest.TestCase):
                 json.dumps({"name": "code-oss-dev", "version": "1.143.17232"}) + "\n"
             )
             summary = helper.prepare_tree(fake_vscode, skip_patches=True)
-            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.2.000")
+            self.assertEqual(summary["syncedVersion"], "1.143.1-h1.2.011")
             pkg = json.loads((fake_vscode / "package.json").read_text())
-            self.assertEqual(pkg["version"], "1.143.1-h1.2.000")
+            self.assertEqual(pkg["version"], "1.143.1-h1.2.011")
             self.assertEqual(
                 (fake_vscode / "resources/linux/code.png").read_bytes(),
                 (HAP_ROOT / "branding/code.png").read_bytes(),
@@ -130,6 +130,11 @@ class DevelopmentFeatureTests(unittest.TestCase):
             self.assertEqual(zh_manifest["publisher"], "MS-CEINTL")
             self.assertEqual(zh_manifest["name"], "vscode-language-pack-zh-hans")
             self.assertEqual(zh_manifest["version"], "1.148.0")
+            git_translation = fake_app / "extensions/vscode-language-pack-zh-hans/translations/extensions/vscode.git.i18n.json"
+            message = json.loads(git_translation.read_text())["contents"]["package"]["view.workbench.scm.missing.linux"]
+            self.assertNotIn("git-scm.com/download/linux", message)
+            for cmd in ("useHarmonybrewGit", "installGitWithBrew", "chooseGitExecutable"):
+                self.assertIn(f"command:harmonyTools.{cmd}", message)
             self.assertTrue(
                 (fake_app / "extensions/vscode-language-pack-zh-hans/translations/main.i18n.json").is_file()
             )
@@ -157,8 +162,10 @@ class DevelopmentFeatureTests(unittest.TestCase):
         source = (REPO_ROOT / "third_party/harmony-tools/tool-manager.js").read_text()
         self.assertIn("registerWebviewViewProvider", source)
         self.assertIn("getGitSetupHtml", source)
-        self.assertIn("Install with Harmonybrew", source)
-        self.assertIn("Choose Local Git Executable", source)
+        self.assertIn("一键指向 Harmonybrew Git", source)
+        self.assertIn("用 Harmonybrew 安装 Git", source)
+        self.assertIn("选择本地 Git 可执行文件", source)
+        self.assertEqual(next(v for v in views if v["id"] == "harmonyTools.gitSetup")["type"], "webview")
 
         if _has_app_root():
             packaged = json.loads((APP_ROOT / "extensions/harmony-tools/package.json").read_text())
@@ -321,13 +328,13 @@ class DevelopmentFeatureTests(unittest.TestCase):
 
     def test_version_tracks_vscode_and_harmonyos_releases(self):
         app_config = (HAP_ROOT / "AppScope/app.json5").read_text()
-        self.assertIn('"versionName": "1.143.1-h1.2.000"', app_config)
-        self.assertIn('"versionCode": 1000021', app_config)
+        self.assertIn('"versionName": "1.143.1-h1.2.011"', app_config)
+        self.assertIn('"versionCode": 1000032', app_config)
         if _has_app_root():
             package = json.loads((APP_ROOT / "package.json").read_text())
-            self.assertEqual(package["version"], "1.143.1-h1.2.000")
+            self.assertEqual(package["version"], "1.143.1-h1.2.011")
             product = json.loads((APP_ROOT / "product.json").read_text())
-            self.assertEqual(product["version"], "1.143.1-h1.2.000")
+            self.assertEqual(product["version"], "1.143.1-h1.2.011")
             for rel, expected in product["checksums"].items():
                 actual = (
                     base64.b64encode(hashlib.sha256((APP_ROOT / "out" / rel).read_bytes()).digest())

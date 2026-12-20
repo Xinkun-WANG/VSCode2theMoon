@@ -1,0 +1,87 @@
+Subject: [PATCH] Resolve unavailable OpenHarmony local shell paths
+
+diff --git a/src/vs/base/node/ohosShell.ts b/src/vs/base/node/ohosShell.ts
+new file mode 100644
+--- /dev/null
++++ b/src/vs/base/node/ohosShell.ts
+@@ -0,0 +1,33 @@
++import { accessSync, constants, statSync } from 'node:fs';
++
++export const ohosBins = ['/system/bin', '/bin', '/usr/bin', '/storage/Users/currentUser/.harmonybrew/bin'];
++
++function available(file: string): boolean {
++	try {
++		accessSync(file, constants.X_OK);
++		return statSync(file).isFile();
++	} catch {
++		return false;
++	}
++}
++
++// Never search a workspace-relative path from a malformed system SHELL.
++export function resolveOhosShell(requested: string | undefined, allowFallback: boolean): string | undefined {
++	if (requested?.startsWith('/') && available(requested)) {
++		return requested;
++	}
++	const match = /^(?:\/?(?:(?:user|usr|system)\/)?bin\/)?(zsh|bash|sh|fish)$/.exec(requested || 'sh');
++	if (!match) {
++		return undefined;
++	}
++	const names = allowFallback ? [match[1], 'sh', 'bash'] : [match[1]];
++	for (const name of new Set(names)) {
++		for (const dir of ohosBins) {
++			const candidate = dir + '/' + name;
++			if (available(candidate)) {
++				return candidate;
++			}
++		}
++	}
++	return undefined;
++}
+diff --git a/src/mainImpl.ts b/src/mainImpl.ts
+--- a/src/mainImpl.ts
++++ b/src/mainImpl.ts
+@@ -5,4 +5,5 @@
+ 
+ import * as path from 'node:path';
++import { ohosBins, resolveOhosShell } from './vs/base/node/ohosShell.js';
+ import * as fs from 'original-fs';
+ import * as os from 'node:os';
+@@ -29,6 +30,8 @@
+ 	const hnpBinPath = '/data/app/bin';
+ 	const pathEntries = (process.env['PATH'] ?? '').split(path.delimiter).filter(Boolean);
+-	if (!pathEntries.includes(hnpBinPath)) {
+-		process.env['PATH'] = [hnpBinPath, ...pathEntries].join(path.delimiter);
++	process.env['PATH'] = [...new Set([hnpBinPath, ...pathEntries, ...ohosBins])].join(path.delimiter);
++	const shell = resolveOhosShell(process.env['SHELL'], true);
++	if (shell) {
++		process.env['SHELL'] = shell;
+ 	}
+ }
+diff --git a/src/vs/platform/terminal/node/terminalProcess.ts b/src/vs/platform/terminal/node/terminalProcess.ts
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -10,5 +10,6 @@
+ import { Disposable, toDisposable } from '../../../base/common/lifecycle.js';
+ import * as path from '../../../base/common/path.js';
+-import { IProcessEnvironment, isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { IProcessEnvironment, isLinux, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
++import { resolveOhosShell } from '../../../base/node/ohosShell.js';
+ import { findExecutable } from '../../../base/node/processes.js';
+ import { URI } from '../../../base/common/uri.js';
+@@ -282,5 +283,14 @@
+ 		const cwd = slc.cwd instanceof URI ? slc.cwd.path : slc.cwd;
+ 		const envPaths: string[] | undefined = (slc.env && slc.env.PATH) ? slc.env.PATH.split(path.delimiter) : undefined;
+-		const executable = await findExecutable(slc.executable, cwd, envPaths, this._executableEnv);
++		const shell = slc.executable;
++		const malformed = isOhos && /^(?:(?:user|usr|system)\/)?bin\/(zsh|sh|bash|fish)$/.test(shell);
++		let executable = malformed ? undefined : await findExecutable(shell, cwd, envPaths, this._executableEnv);
++		if (!executable && isOhos) {
++			const interactive = !slc.args?.length || (Array.isArray(slc.args) && slc.args.every(arg => arg === '-l' || arg === '-i'));
++			executable = resolveOhosShell(shell, interactive);
++			if (executable && this._ptyOptions.env) {
++				this._ptyOptions.env.SHELL = executable;
++			}
++		}
+ 		if (!executable) {
+ 			return { message: localize('launchFail.executableDoesNotExist', "Path to shell executable \"{0}\" does not exist", slc.executable) };

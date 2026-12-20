@@ -12,8 +12,8 @@ const { createGunzip } = require('node:zlib');
 // Official VSCodium 1.143.17232 assets, including when served by an HTTPS mirror.
 const release = 'c072cf642cbbadabefa22f39c58cc902a8b7427f';
 const assets = {
-    'linux-x64': [89902243, '7ac6cec1343f2734be8ccf34bc8dbf5176e315295cec78ad34712f254d7f40ef'],
-    'linux-arm64': [87437958, 'd90ce444e4fdc995b087b163e6400a59bf0f522c98cb80ea60963db83ab0d355'],
+    'linux-x64': [89902243, '7ac6cec1343f2734be8ccf34bc8dbf5176e315295cec78ad34712f254d7f40ef', 684453463],
+    'linux-arm64': [87437958, 'd90ce444e4fdc995b087b163e6400a59bf0f522c98cb80ea60963db83ab0d355', 684449461],
 };
 
 function target(options, platform) {
@@ -28,10 +28,17 @@ function target(options, platform) {
         (_, key) => variables[key]));
     if (url.protocol !== 'https:') throw new Error('Local server download requires HTTPS');
     const name = platform + '-' + serverArch;
-    const [size, digest] = (options.commit === release && assets[name]) || [];
+    const [size, digest, assetId] = (options.commit === release && assets[name]) || [];
     const key = createHash('sha256').update(JSON.stringify([options.commit, name, digest || url.href])).digest('hex');
     const dir = path.join(os.homedir(), '.vscode2themoon', 'server-cache');
-    return { name, url, dir, size, digest, file: path.join(dir, key + '.tar.gz') };
+    const filename = 'vscodium-reh-' + name + '-1.143.17232.tar.gz';
+    const official = url.href === 'https://github.com/VSCodium/vscodium/releases/download/1.143.17232/' + filename;
+    // Only look for fixed, hash-pinned filenames. Never enumerate user documents.
+    const offline = digest ? ['Documents', 'Download', 'Downloads'].map(folder =>
+        path.join(os.homedir(), folder, filename)).find(file => fs.existsSync(file)) : undefined;
+    const mirror = official && digest ? new URL('https://downloads.sourceforge.net/project/vscodium.mirror/1.143.17232/' + filename) : undefined;
+    const alternate = official && assetId ? new URL('https://api.github.com/repos/VSCodium/vscodium/releases/assets/' + assetId) : undefined;
+    return { name, url, dir, size, digest, offline, mirror, alternate, file: path.join(dir, key + '.tar.gz') };
 }
 
 async function valid(file, asset, signal) {
@@ -52,11 +59,11 @@ async function valid(file, asset, signal) {
     }
 }
 
-async function download(asset, partial, signal, report) {
+async function download(asset, partial, signal, report, url) {
     let offset = (await files.stat(partial).catch(() => null))?.size || 0;
     if (asset.size && offset >= asset.size) offset = 0;
-    const request = start => fetch(asset.url, {
-        signal, headers: { 'Accept-Encoding': 'identity', ...(start ? { Range: 'bytes=' + start + '-' } : {}) },
+    const request = start => fetch(url, {
+        signal, headers: { ...(url === asset.alternate ? { Accept: 'application/octet-stream' } : {}), 'Accept-Encoding': 'identity', ...(start ? { Range: 'bytes=' + start + '-' } : {}) },
     });
     let response = await request(offset);
     if (offset && response.status === 416) {
@@ -93,6 +100,20 @@ async function obtain(asset, signal, report, logger) {
         return asset.file;
     }
     const partial = asset.file + '.' + process.pid + '.' + randomUUID() + '.part';
+    if (asset.offline && await valid(asset.offline, asset, signal)) {
+        // Recheck after copying to avoid a race with changes in a shared directory.
+        try {
+            await files.copyFile(asset.offline, partial, fs.constants.COPYFILE_EXCL);
+            await files.chmod(partial, 0o600);
+            if (await valid(partial, asset, signal)) {
+                await files.rename(partial, asset.file);
+                logger.info('[local-download] 已导入离线服务端 ' + asset.name);
+                return asset.file;
+            }
+        } finally {
+            await files.unlink(partial).catch(() => {});
+        }
+    }
     const saved = asset.file + '.part';
     const candidates = [saved];
     // An extension host can exit before its abort handler saves the partial.
@@ -116,15 +137,29 @@ async function obtain(asset, signal, report, logger) {
         }
     }
     try {
-        for (let attempt = 0; attempt < 2; attempt++) {
+        const sources = [asset.url, asset.mirror, asset.alternate].filter(Boolean);
+        if (resumed && sources.length === 1) sources.push(asset.url);
+        for (const [index, url] of sources.entries()) {
             if (await valid(asset.file, asset, signal)) return asset.file;
-            await download(asset, partial, signal, report);
-            if (await valid(partial, asset, signal)) {
-                await files.rename(partial, asset.file);
-                return asset.file;
+            if (index) logger.info('[local-download] 改用 ' + url.hostname + ' 下载');
+            try {
+                await download(asset, partial, signal, report, url);
+                if (!await valid(partial, asset, signal)) {
+                    await files.unlink(partial);
+                    throw new Error('Server archive integrity check failed');
+                }
+            } catch (error) {
+                if (signal.aborted) throw error;
+                const reason = error.cause?.code || error.code || error.name;
+                logger.info('[local-download] ' + url.hostname + ' 下载失败 (' + reason + '): ' + error.message);
+                if (index === sources.length - 1 || ['ENOSPC', 'EACCES', 'EROFS'].includes(reason)
+                    || (url === sources[index + 1] && !error.message.includes('integrity'))) {
+                    throw new Error('SSH 服务端下载失败 ' + asset.name + ' (' + reason + '): ' + error.message, { cause: error });
+                }
+                continue;
             }
-            await files.unlink(partial);
-            if (!resumed || attempt) throw new Error('Server archive integrity check failed');
+            await files.rename(partial, asset.file);
+            return asset.file;
         }
     } catch (error) {
         await files.rename(partial, saved).catch(() => {});

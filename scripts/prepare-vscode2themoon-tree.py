@@ -128,6 +128,10 @@ def prepare_tree(
         )
 
     icon_dest = copy_window_icon(vscode_dir)
+    functions = vscode_dir / "src/vs/workbench/contrib/terminal/common/scripts/zsh-functions"
+    functions.mkdir(parents=True, exist_ok=True)
+    for name in ("add-zsh-hook", "is-at-least", "LICENCE"):
+        shutil.copyfile(REPO_ROOT / "third_party/zsh-5.9" / name, functions / name)
     version_name = read_app_version_name()
     previous_version = sync_package_version(vscode_dir, version_name)
 
@@ -194,6 +198,15 @@ def install_open_remote_ssh(
     bundle = target / "lib/extension.js"
     js = bundle.read_text(encoding="utf-8")
     hooks = {
+        'const v={forwardagent:"ForwardAgent",': (
+            'const v={remoteforward:"RemoteForward",clearallforwardings:"ClearAllForwardings",'
+            'exitonforwardfailure:"ExitOnForwardFailure",forwardagent:"ForwardAgent",'
+        ),
+        'await this.sshConnection.connect();const ie={};': (
+            'await this.sshConnection.connect();'
+            'await require("./ssh2-remote-forward.cjs").start(this.sshConnection.sshConnection,M,this.logger);'
+            'const ie={};'
+        ),
         # Log the selected executable instead of the generated Bash script
         # (which embeds the secret), and sanitize the response before tracing.
         'const t=E(n,a);o.trace("Server install command:",t);': (
@@ -216,7 +229,7 @@ def install_open_remote_ssh(
             raise SystemExit(f"Unexpected open-remote-ssh 0.6.2 bundle: {original}")
         js = js.replace(original, replacement)
     bundle.write_text(js, encoding="utf-8")
-    for helper in ("ssh2-download.cjs", "ssh2-cache.cjs"):
+    for helper in ("ssh2-download.cjs", "ssh2-cache.cjs", "ssh2-remote-forward.cjs"):
         shutil.copyfile(REPO_ROOT / "scripts" / helper, target / "lib" / helper)
 
     # Serialize installs of the same server only. The long-running server must
@@ -307,7 +320,19 @@ def install_open_remote_ssh(
 def install_zh_hans_language_pack(
     extensions_dir: Path, vsix_path: Path = ZH_HANS_LANGUAGE_PACK_VSIX
 ) -> Path:
-    return extract_vsix_extension(vsix_path, extensions_dir / "vscode-language-pack-zh-hans")
+    target = extract_vsix_extension(vsix_path, extensions_dir / "vscode-language-pack-zh-hans")
+    # The language pack overrides Git's patched English welcome commands.
+    translation = target / "translations/extensions/vscode.git.i18n.json"
+    data = json.loads(translation.read_text(encoding="utf-8"))
+    data["contents"]["package"]["view.workbench.scm.missing.linux"] = (
+        "源代码管理需要 Git。如果已通过 Harmonybrew 安装 Git，请直接选择第一项。\n"
+        "[一键指向 Harmonybrew Git](command:harmonyTools.useHarmonybrewGit)\n"
+        "[用 Harmonybrew 安装 Git](command:harmonyTools.installGitWithBrew)\n"
+        "[选择本地 Git 可执行文件](command:harmonyTools.chooseGitExecutable)\n"
+        "[重新加载窗口](command:workbench.action.reloadWindow)"
+    )
+    translation.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
+    return target
 
 
 def install_bundled_extensions(app_dir: Path) -> dict:

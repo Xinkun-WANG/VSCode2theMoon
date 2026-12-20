@@ -1,0 +1,105 @@
+Subject: [PATCH] Bundle Zsh 5.9 functions for OpenHarmony shell integration
+
+diff --git a/build/next/resources.ts b/build/next/resources.ts
+--- a/build/next/resources.ts
++++ b/build/next/resources.ts
+@@ -53,4 +53,5 @@
+ 	'vs/workbench/contrib/terminal/common/scripts/*.fish',
+ 	'vs/workbench/contrib/terminal/common/scripts/*.zsh',
++	'vs/workbench/contrib/terminal/common/scripts/zsh-functions/*',
+ 	'vs/workbench/contrib/terminal/common/scripts/psreadline/*.psd1',
+ 	'vs/workbench/contrib/terminal/common/scripts/psreadline/*.psm1',
+diff --git a/src/vs/platform/terminal/node/terminalEnvironment.ts b/src/vs/platform/terminal/node/terminalEnvironment.ts
+--- a/src/vs/platform/terminal/node/terminalEnvironment.ts
++++ b/src/vs/platform/terminal/node/terminalEnvironment.ts
+@@ -7,5 +7,5 @@
+ import { FileAccess } from '../../../base/common/network.js';
+ import * as path from '../../../base/common/path.js';
+-import { IProcessEnvironment, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { IProcessEnvironment, isMacintosh, isOhos, isWindows } from '../../../base/common/platform.js';
+ import * as process from '../../../base/common/process.js';
+ import { format } from '../../../base/common/strings.js';
+@@ -16,7 +16,41 @@
+ import { deserializeEnvironmentVariableCollections } from '../common/environmentVariableShared.js';
+ import { MergedEnvironmentVariableCollection } from '../common/environmentVariableCollection.js';
+-import { chmod, mkdir, realpath } from 'fs/promises';
++import { chmod, copyFile, lstat, mkdir, mkdtemp, realpath, rename, rm } from 'fs/promises';
+ import { isString, SingleOrMany } from '../../../base/common/types.js';
+ import { getWindowsBuildNumberAsync } from '../../../base/node/windowsVersion.js';
++
++// All windows share ZDOTDIR. Publish complete files by rename so a concurrent
++// interactive shell never reads a truncated function or startup script.
++async function prepareOhosZsh(zdotdir: string, scriptRoot: string, scripts: { source: string; dest: string }[], log: ILogService): Promise<string> {
++	const bundled = path.join(scriptRoot, 'zsh-functions');
++	const functions = path.join(zdotdir, 'functions');
++	const staging = await mkdtemp(path.join(zdotdir, '.vscode-zsh-'));
++	let functionPath = functions;
++	try {
++		try {
++			await mkdir(functions, { recursive: true, mode: 0o700 });
++			if (!(await lstat(functions)).isDirectory()) {
++				throw new Error('Invalid Zsh functions directory');
++			}
++			await chmod(functions, 0o700);
++			for (const name of ['add-zsh-hook', 'is-at-least']) {
++				const temp = path.join(staging, name);
++				await copyFile(path.join(bundled, name), temp);
++				await rename(temp, path.join(functions, name));
++			}
++		} catch (error) {
++			log.warn('Cannot cache Zsh functions, using the packaged directory', error);
++			functionPath = bundled;
++		}
++		for (const script of scripts) {
++			const temp = path.join(staging, path.basename(script.dest));
++			await copyFile(script.source, temp);
++			await rename(temp, script.dest);
++		}
++		return functionPath;
++	} finally {
++		await rm(staging, { recursive: true, force: true }).catch(error => log.warn('Cannot clean Zsh staging directory', error));
++	}
++}
+ 
+ export interface IShellIntegrationConfigInjection {
+@@ -270,4 +304,13 @@
+ 				dest: path.join(zdotdir, '.zlogin')
+ 			});
++			if (isOhos) {
++				try {
++					envMixin['VSCODE_OHOS_ZSH_FUNCTIONS'] = await prepareOhosZsh(zdotdir, shellIntegrationScriptRoot, filesToCopy, logService);
++					return { type, newArgs, envMixin };
++				} catch (error) {
++					logService.error('Cannot prepare Zsh startup files, starting with the user configuration', error);
++					return { type: 'failure', reason: ShellIntegrationInjectionFailureReason.FailedToCreateTmpDir };
++				}
++			}
+ 			return { type, newArgs, envMixin, filesToCopy };
+ 		}
+diff --git a/src/vs/workbench/contrib/terminal/common/scripts/shellIntegration-rc.zsh b/src/vs/workbench/contrib/terminal/common/scripts/shellIntegration-rc.zsh
+--- a/src/vs/workbench/contrib/terminal/common/scripts/shellIntegration-rc.zsh
++++ b/src/vs/workbench/contrib/terminal/common/scripts/shellIntegration-rc.zsh
+@@ -3,5 +3,4 @@
+ #   Licensed under the MIT License. See License.txt in the project root for license information.
+ # ---------------------------------------------------------------------------------------------
+-builtin autoload -Uz add-zsh-hook is-at-least
+ 
+ # Prevent the script recursing when setting up
+@@ -10,4 +9,17 @@
+ 	builtin return
+ fi
++
++# HarmonyOS can omit the standard Zsh functions. Load them before the user's
++# .zshrc can replace fpath. Keep the search path local to this anonymous function.
++if [[ "$VSCODE_INJECTION" == "1" && -n "${VSCODE_OHOS_ZSH_FUNCTIONS:-}" &&
++	-r "$VSCODE_OHOS_ZSH_FUNCTIONS/is-at-least" && -r "$VSCODE_OHOS_ZSH_FUNCTIONS/add-zsh-hook" ]]; then
++	() {
++		local -a fpath=("$VSCODE_OHOS_ZSH_FUNCTIONS" "${fpath[@]}")
++		builtin autoload -Uz +X add-zsh-hook is-at-least
++	}
++else
++	builtin autoload -Uz add-zsh-hook is-at-least
++fi
++builtin unset VSCODE_OHOS_ZSH_FUNCTIONS
+ 
+ # This variable allows the shell to both detect that VS Code's shell integration is enabled as well
